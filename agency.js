@@ -311,6 +311,23 @@
 
         var byLower = {};
         Object.keys(rows).forEach(function (k) { byLower[k.trim().toLowerCase()] = k; });
+
+        // The built-in agents (uib-auth.js) are on the roster whether or not
+        // anyone has filled in an Agent Management profile for them. Without
+        // this every agent but the ones with a saved profile was flagged
+        // "not on the roster" with no contact details. A saved profile's
+        // e-mail always wins; the built-in address only fills a blank.
+        builtInAgents().forEach(function (b) {
+            var key = byLower[b.name.toLowerCase()];
+            if (!key) {
+                key = b.name;
+                byLower[b.name.toLowerCase()] = key;
+                rows[key] = { name: key, onRoster: true, email: '', phone: '', address: '',
+                              licenses: [], policies: 0, premium: 0, last: '' };
+            }
+            if (!rows[key].email) rows[key].email = b.email;
+        });
+
         book.forEach(function (e) {
             var n = (e && e.agent) ? String(e.agent).trim() : '';
             if (!n) return;
@@ -330,6 +347,21 @@
                 if (b.policies !== a.policies) return b.policies - a.policies;
                 return a.name.localeCompare(b.name);
             });
+    }
+
+    // Name + work e-mail of each built-in agent, first address listed per
+    // person (Alberto has two sign-in addresses; the company one is first).
+    function builtInAgents() {
+        var known = {};
+        try { known = (window.UIBAuth && UIBAuth.KNOWN_AGENTS) || {}; } catch (e) {}
+        var seen = {}, out = [];
+        Object.keys(known).forEach(function (email) {
+            var name = String(known[email] || '').trim();
+            if (!name || name === 'Admin' || seen[name.toLowerCase()]) return;
+            seen[name.toLowerCase()] = true;
+            out.push({ name: name, email: email });
+        });
+        return out;
     }
 
     // Agents arrive under more than one spelling — "Lazaro", "Lazaro
