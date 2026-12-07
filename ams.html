@@ -2945,7 +2945,11 @@
             const allRows = _commStRows();
             const stmtKeys = Object.keys(_amsCommStatements)
                 .sort((a, b) => new Date(_amsCommStatements[b].uploadedAt || 0) - new Date(_amsCommStatements[a].uploadedAt || 0));
-            const agents = [...new Set(allRows.map(r => r.agent).filter(Boolean))].sort();
+            const matchedAgents = [...new Set(allRows.map(r => r.agent).filter(Boolean))].sort();
+            // The dropdown and the cards carry the WHOLE agency roster (logins,
+            // Agent Management, built-in roster), not only agents already matched
+            // on a statement — an agent with nothing processed yet shows $0.00.
+            const agents = (typeof amsAllAgentNames === 'function') ? amsAllAgentNames(matchedAgents) : matchedAgents;
 
             let rows = allRows;
             if (_commStKey)   rows = rows.filter(r => r.stmtKey === _commStKey);
@@ -2981,7 +2985,7 @@
                 ${_commKpi(_commStAgent ? `${amsEscHtml(_commStAgent)} — Commission` : 'Total Commission', fmt$(totalComm), 'var(--green,#059669)')}
                 ${_commKpi('Transactions', rows.length.toLocaleString(), 'var(--blue)')}
                 ${_commKpi('Statements', (_commStKey ? 1 : stmtKeys.length).toLocaleString(), '#7c3aed')}
-                ${_commKpi('Agents Matched', agents.length.toLocaleString(), 'var(--orange,#ea580c)')}
+                ${_commKpi('Agents Matched', matchedAgents.length.toLocaleString() + ' of ' + agents.length.toLocaleString(), 'var(--orange,#ea580c)')}
             </div>`;
 
             if (!stmtKeys.length) {
@@ -3000,6 +3004,9 @@
                     const a = r.agent || _COMM_UNMATCHED;
                     (byAgent[a] = byAgent[a] || []).push(r);
                 });
+                // Every roster agent gets a card, even with nothing matched yet,
+                // when viewing all statements.
+                if (!_commStKey) agents.forEach(a => { if (!byAgent[a]) byAgent[a] = []; });
                 const agentBlocks = Object.entries(byAgent)
                     .sort((a, b) => b[1].reduce((s, r) => s + r.commission, 0) - a[1].reduce((s, r) => s + r.commission, 0));
                 html += agentBlocks.map(([agent, list]) => {
