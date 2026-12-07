@@ -9496,7 +9496,12 @@ function _csLedgerPanelsHtml(month) {
             <div style="${T}">Statement summary — expenses &amp; net ${sm.source === 'ai' ? '<span style="font-size:10px;background:#ede9fe;color:#6d28d9;border-radius:999px;padding:2px 8px;margin-left:6px;">✨ from statement</span>' : ''}</div>
             ${row('Gross commissions', money(sm.grossCommissions), { raw: sm.grossCommissions, color: '#059669' })}
             ${row('Royalty', money(sm.royalty), { raw: sm.royalty })}
-            ${(sm.expenses || []).map(e => row(esc(e.label), money(e.amount), { raw: e.amount })).join('')}
+            ${(sm.expenses || [])
+                // The statement lists Cash Payments Owed among the expenses AND
+                // the ledger keeps its itemized detail — render only the
+                // itemized row below so the same deduction never shows twice.
+                .filter(e => !(cash.length && /cash/i.test(e.label || '')))
+                .map(e => row(esc(e.label), money(e.amount), { raw: e.amount })).join('')}
             ${cash.length ? `<details style="border-bottom:1px solid #eef2f7;"><summary style="display:flex;justify-content:space-between;padding:7px 0;font-size:12.5px;cursor:pointer;list-style:none;">
                 <span>Cash payments owed <span style="color:#94a3b8;">(${cash.length} items — click for detail)</span></span><strong style="color:#dc2626;">${money(-Math.abs(cashTot))}</strong></summary>
                 ${cash.map(c => `<div style="display:flex;justify-content:space-between;padding:4px 0 4px 16px;font-size:11.5px;color:#475569;">
