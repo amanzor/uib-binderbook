@@ -1,0 +1,67 @@
+"""Shared helpers: policy-number keys and the original-agent lookup."""
+import re, json
+from collections import defaultdict
+
+AGENT = 'Amanda Montano'
+
+
+def keys(pol, binder=False):
+    """Comparable keys for a policy number. Carriers add a term suffix on some
+    numbers, so those are compared on the base number."""
+    s = re.sub(r'[^A-Z0-9]', '', str(pol or '').upper())
+    if not s:
+        return []
+    m = re.match(r'^(UA[A-Z])(\d+)$', s)
+    if m:                                   # United: UAx + number, renewals add a 2-digit term
+        n = int(m.group(2))
+        return [f'{m.group(1)}{n}'] + ([f'{m.group(1)}{n // 100}'] if n >= 10 ** 5 else [])
+    if re.match(r'^P\d{12}$', s):           # Ocean Harbor: last 2 digits are the term
+        return [s[:11]]
+    if re.match(r'^[15]0\d{9}$', s):        # Kemper / Infinity: last 2 digits are the term
+        return [s[:9]]
+    m = re.match(r'^[A-Z]{1,3}(\d{8,10})$', s)
+    if m and binder:                        # e.g. Progressive "MC974784640" prints as 974784640
+        return [s, m.group(1).lstrip('0')]
+    if s.isdigit():
+        s = s.lstrip('0')
+        return [s] if len(s) >= 6 else []
+    return [s] if len(s) >= 6 else []
+
+
+STOP = {'LLC', 'INC', 'CORP', 'AND', 'THE', 'DE', 'LA', 'DEL', 'JR', 'SR'}
+
+
+def toks(name):
+    return {t for t in re.findall(r'[A-Z]+', str(name or '').upper()) if len(t) > 1 and t not in STOP}
+
+
+def same_person(a, b):
+    """Loose name agreement: carriers truncate and reorder, so one shared word
+    of 4+ letters (or a shared prefix) is enough to confirm a policy-number hit."""
+    A, B = toks(a), toks(b)
+    for x in A:
+        for y in B:
+            n = min(len(x), len(y))
+            if n >= 4 and x[:n] == y[:n]:
+                return True
+    return False
+
+
+def load_binder():
+    b = json.load(open('raw_binderData.json'))[0]['value']
+    idx = defaultdict(list)
+    for e in b:
+        for k in keys(e.get('policyNumber'), binder=True):
+            idx[k].append(e)
+    return b, idx
+
+
+def is_new(e):
+    return str(e.get('policyType') or '').strip().lower() == 'new'
+
+
+def original(entries):
+    """Original agent of a policy = agent on its earliest New Business entry."""
+    news = sorted((e for e in entries if is_new(e) and e.get('agent')),
+                  key=lambda e: (e.get('entryDate') or '9999', e.get('id') or 0))
+    return news[0] if news else None
