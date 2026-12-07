@@ -27,7 +27,7 @@ const _SB_HEADERS = {
 //  the new file. APP_BUILD must be a monotonically increasing integer
 //  (yyyymmdd, plus a trailing digit if you ship twice in a day).
 // ============================================================
-const APP_BUILD = 202611240;
+const APP_BUILD = 202612070;
 
 let _appOutdated = false;
 // Check for a newer published build as soon as any page opens, so a phone
@@ -4330,12 +4330,42 @@ const MGA_SELECT_IDS = ['mga', 'mgaCom', 'editMga'];
 
 let _mgaFormAutoSelect = null;
 
+// Bring a pop-up in front of whatever window is already open.
+function _bringModalToFront(m) { if (m && m.parentNode === document.body) document.body.appendChild(m); else if (m) document.body.appendChild(m); m.style.zIndex = '10050'; }
+
+// 'carrier' or 'mga' — the full carrier form doubles as the MGA form so both
+// collect the same fields (name, phones, emails, commission rules).
+let _carrierFormMode = 'carrier';
+
+function _setCarrierFormMode(mode) {
+    _carrierFormMode = mode;
+    const lbl = document.querySelector('label[for="carrierName"]') ||
+        (document.getElementById('carrierName') && document.getElementById('carrierName').closest('.form-group')?.querySelector('label'));
+    if (lbl) lbl.textContent = mode === 'mga' ? 'MGA Name *' : 'Carrier Name *';
+    const h = document.querySelector('#addEditCarrierModal form h4');
+    if (h) h.textContent = mode === 'mga' ? 'MGA Information' : 'Carrier Information';
+}
+
 function openAddMgaModal(targetSelectId) {
     _mgaFormAutoSelect = targetSelectId || null;
+    const full = document.getElementById('addEditCarrierModal');
+    if (full) {
+        _carrierFormAutoSelect = null;
+        document.getElementById('carrierForm').reset();
+        document.getElementById('commissionRulesTable').innerHTML = '<tr><td colspan="5" class="no-data" style="text-align: center;">No commission rules yet. Click "Add Rule" to add one.</td></tr>';
+        _setCarrierFormMode('mga');
+        document.getElementById('carrierFormTitle').textContent = 'Add New MGA';
+        _bringModalToFront(full);
+        full.classList.add('active');
+        if (window.UIBMotion) UIBMotion.animateModalOpen(full);
+        setTimeout(() => document.getElementById('carrierName')?.focus(), 80);
+        return;
+    }
     const inp = document.getElementById('modalMgaInput');
     if (inp) inp.value = '';
     const m = document.getElementById('addMgaModal');
     if (!m) return;
+    _bringModalToFront(m);
     m.classList.add('active');
     if (window.UIBMotion) UIBMotion.animateModalOpen(m);
     setTimeout(() => inp?.focus(), 80);
@@ -5792,6 +5822,8 @@ function openAddCarrierModal(targetSelectId) {
         return;
     }
 
+    _setCarrierFormMode('carrier');
+    _bringModalToFront(fullModal);
     document.getElementById('carrierFormTitle').textContent = 'Add New Carrier';
     document.getElementById('carrierForm').reset();
     document.getElementById('commissionRulesTable').innerHTML = '<tr><td colspan="5" class="no-data" style="text-align: center;">No commission rules yet. Click "Add Rule" to add one.</td></tr>';
@@ -5820,6 +5852,7 @@ function openSimpleAddCarrierModal() {
             'You can fine-tune per-LOB rates later in Carrier Management.</div>';
     }
 
+    _bringModalToFront(modal);
     modal.classList.add('active');
     if (window.UIBMotion) UIBMotion.animateModalOpen(modal);
     const nameEl = document.getElementById('carrierName');
@@ -5885,9 +5918,11 @@ function saveCarrier(event) {
 
 function closeAddEditCarrierModal() {
     document.getElementById('addEditCarrierModal').classList.remove('active');
+    _setCarrierFormMode('carrier');
 }
 
 function editCarrier(carrierName) {
+    _setCarrierFormMode('carrier');
     _carrierFormAutoSelect = null; // editing existing — no auto-select needed
     const carriers = JSON.parse(localStorage.getItem('carrierMasterData')) || {};
     const carrier = carriers[carrierName];
@@ -6030,6 +6065,27 @@ document.getElementById('carrierForm')?.addEventListener('submit', (e) => {
         },
         commissionRules: rules
     };
+
+    if (_carrierFormMode === 'mga') {
+        const mgaName = carrierName;
+        const mgas = JSON.parse(localStorage.getItem('mgaMasterData') || '{}') || {};
+        mgas[mgaName] = Object.assign({}, carrier, { mgaName: mgaName, updatedAt: new Date().toISOString() });
+        delete mgas[mgaName].carrierName;
+        localStorage.setItem('mgaMasterData', JSON.stringify(mgas));
+        const customs = getCustomMGAs();
+        if (![...DEFAULT_MGAS, ...customs].some(m => m.toLowerCase() === mgaName.toLowerCase())) { customs.push(mgaName); saveCustomMGAs(customs); }
+        const target = _mgaFormAutoSelect;
+        MGA_SELECT_IDS.forEach(id => {
+            const sel = document.getElementById(id);
+            if (!sel) return;
+            const keep = sel.value;
+            populateMGADropdown(id, id === target ? mgaName : keep);
+        });
+        _mgaFormAutoSelect = null;
+        closeAddEditCarrierModal();
+        alert(`MGA "${mgaName}" saved successfully!`);
+        return;
+    }
 
     // Save to localStorage
     const carriers = JSON.parse(localStorage.getItem('carrierMasterData')) || {};
