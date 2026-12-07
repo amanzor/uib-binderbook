@@ -2,25 +2,21 @@
 
 ## Commission rule — Amanda Montano
 
-1. **Original agent = the binder book / AMS**, confirmed by the owner on 12/07/2026. Renewals,
-   endorsements and cancellations are paid to Amanda only on clients she wrote as new clients
-   for the first time. If the client already had an original agent it is not her client.
+1. **Original agent = the binder book / AMS, reviewed by the owner.** Renewals, endorsements and
+   cancellations are paid to Amanda only on clients on `Amanda_First_To_Report_Final.csv`
+   (258 clients she reported as new for the first time). Clients that already had another
+   original agent are not hers.
 2. **New business is paid either way:** on a policy Amanda writes new she earns the
    new-business commission, even when the client belongs to another agent.
-3. **25% split** on that commission; chargebacks are split the same way.
-4. The carrier-printed agent is never used.
-
-Owner's reassignment of every client previously counted for Amanda: Oshri Atias, Zsuzsanna
-Piediscalzi, Bryan Rivera and Wilmer Rivera are **Uriel Rendon's**; all the others are
-**Alberto Manzor's**. The change list for the AMS is `AMS_Agent_On_Record_changes.csv`.
+3. **25% split**; chargebacks are split the same way. The carrier-printed agent is never used.
+4. Clients the owner moved to Alberto Manzor or Uriel Rendon (`Reassigned_Clients_Agent_On_Record.csv`,
+   `AMS_Agent_On_Record_changes.csv`) are excluded. Atias, Piediscalzi, Bryan Rivera and
+   Wilmer Rivera stay with Uriel Rendon.
 
 ## Result
 
-| | Commission | Amanda 25% |
-|---|---:|---:|
-| Jose Negrete — brand-new client she wrote 10/02/2026 (new + first-year endorsements) | $280.65 | $70.16 |
-| Raul Fuenteseca — new policy 10/12/2026, client belongs to another agent (new business only) | $140.55 | $35.14 |
-| **Total** | **$421.20** | **$105.30** |
+29 policies, $3,377.01 of commission, **$844.25 payable to Amanda** (25%).
+$889.20 of the commission is new business.
 
 ## How ownership is decided (`match.py`)
 

@@ -35,19 +35,21 @@ doc = SimpleDocTemplate(OUT + '.pdf', pagesize=letter, topMargin=0.55*inch, bott
 st = [Paragraph('Commission Statement — Amanda Montano', title),
       Paragraph('October 2026 carrier statements  |  Prepared 12/07/2026', sub)]
 rule = Table([[Paragraph('<b>AGENT COMMISSION RULE — AMANDA MONTANO</b>', ParagraphStyle('r', parent=body, textColor=NAVY, fontSize=9.5))],
-    [Paragraph('1.&nbsp; <b>Original agent = the binder book / AMS.</b> Renewals, endorsements and cancellations are paid to Amanda only on clients '
-               'she wrote as <b>new clients for the first time</b>. If the client already had an original agent, it is not her client and she earns '
-               'no renewal commission on it.', body)],
-    [Paragraph('2.&nbsp; <b>New business is paid either way.</b> On a policy Amanda writes new, she earns the new-business commission even when the client '
+    [Paragraph('1.&nbsp; <b>Original agent = the binder book / AMS, reviewed by the owner.</b> Renewals, endorsements and cancellations are paid to Amanda only on '
+               'clients on the reviewed <b>first-to-report list</b> (258 clients she reported as new for the first time). Clients that already had another original '
+               'agent are not hers.', body)],
+    [Paragraph('2.&nbsp; <b>New business is paid either way.</b> On a policy Amanda writes new she earns the new-business commission even when the client '
                'belongs to another agent. The agent printed on a carrier statement is never used.', body)],
     [Paragraph('3.&nbsp; <b>25% split.</b> Amanda is paid 25% of that commission; the agency keeps 75%. Chargebacks are split the same way.', body)]],
     colWidths=[7.3*inch])
 rule.setStyle(TableStyle([('BOX', (0, 0), (-1, -1), 1, AMBERLINE), ('BACKGROUND', (0, 0), (-1, -1), AMBER),
     ('LEFTPADDING', (0, 0), (-1, -1), 9), ('TOPPADDING', (0, 0), (-1, -1), 2.5), ('BOTTOMPADDING', (0, 0), (-1, -1), 2.5)]))
 st += [rule, Paragraph('Summary', sect)]
+LST = [r for r in R if r['basis'] != 'newbiz']; NB = [r for r in R if r['basis'] == 'newbiz']
+sm = lambda rr, f: round(sum(r[f] for r in rr), 2)
 summ = [['', 'Policies', 'Commission', 'Amanda 25%'],
-        ['Jose Negrete — new client Amanda wrote 10/02/2026 (new + endorsements)', '1', m(280.65), m(70.16)],
-        ['Raul Fuenteseca — new policy 10/12/2026, client belongs to another agent (new business only)', '1', m(140.55), m(35.14)],
+        ['Clients on the reviewed first-to-report list (renewals, endorsements, cancellations and new business)', str(len(LST)), m(sm(LST, 'comm')), m(sm(LST, 'amanda'))],
+        ['New policy on a client that belongs to another agent (new-business commission only)', str(len(NB)), m(sm(NB, 'comm')), m(sm(NB, 'amanda'))],
         ['Gross commission payable on', str(T['policies']), m(T['gross']), ''],
         ['Agency share (75%)', '', m(T['agency']), ''],
         ['PAYABLE TO AMANDA MONTANO (25%)', '', '', m(T['amanda'])]]
@@ -121,10 +123,9 @@ t = Table(nt, colWidths=[2.1*inch, 1.1*inch, 1.15*inch, 2.1*inch, 0.85*inch], re
 st.append(Paragraph('Review items', sect))
 nonew = [n for n in NH if not n['orig_agent']]
 items = [
- 'Owner review 12/07/2026: all clients previously counted for Amanda are not hers. Oshri Atias, Zsuzsanna Piediscalzi, Bryan Rivera and Wilmer Rivera are Uriel Rendon\'s clients; every other client on that list is under Alberto Manzor.',
- 'Jose Negrete is the only counted client: a brand-new client Amanda wrote on 10/02/2026 with no earlier entry anywhere in the binder or AMS.',
- 'Raul Fuenteseca: the policy was written new by Amanda on 10/12/2026, so the new-business commission ($140.55) is paid; the client belongs to another agent, so no renewals.',
- 'Not paid even though Amanda wrote the policy new: endorsement lines on Ignacio Mora (Progressive 879772348, $19.71) and Vicente Perez (GEICO 6261547670, ($18.17)) are adjustments, not new business, on clients that belong to Alberto Manzor.',
+ 'Basis: the owner\'s reviewed first-to-report list (Amanda_First_To_Report_Final.csv, 258 clients) decides the renewals. It replaces the earlier blanket reassignment; Oshri Atias, Zsuzsanna Piediscalzi, Bryan Rivera and Wilmer Rivera stay with Uriel Rendon, and the clients the owner moved to Alberto Manzor or Uriel Rendon are excluded.',
+ 'Please confirm: Vicente Perez (GEICO 6261547670, ($18.17)) is an Alberto Manzor client in the binder since 2019 but the name on Amanda\'s 06/2026 entry is a longer spelling, so it matched the list. Besner (Progressive 924660858, $868.48), Bowman, Linares and Angelina Southivongnorat ($175.40) are the other large or doubtful lines.',
+ 'Eleanor Weberg (GEICO 6204606682) has four lines that net to $0.00. Cristina Capelo ($240.10) and Amanda Aidala ($63.80) are cancellations charged back at 25%.',
 ]
 for i in items: st.append(Paragraph('• ' + i, note))
 doc.build(st)

@@ -35,7 +35,12 @@ def full_name_match(a, b_):
 
 all_news = [e for e in b if is_new(e) and e.get('agent')]
 
+import csv
+nk = lambda n: ' '.join(sorted(toks(n)))
 URIEL = {'864173304', '874159421', '6219229801', '939283178'}
+FINAL_NAMES = [r['Client'] for r in csv.DictReader(open('Amanda_First_To_Report_Final.csv'))]
+FINAL = {nk(n) for n in FINAL_NAMES}
+REASS = {nk(r['Client (binder)']): r['Change Agent On Record to'] for r in csv.DictReader(open('Reassigned_Clients_Agent_On_Record.csv'))}
 out, stats = [], Counter()
 for t in T:
     es = [e for k in keys(t['policy']) for e in idx.get(k, [])]
@@ -67,22 +72,31 @@ for t in T:
             cls = 'review'
         elif not es:
             cls = 'nobinder'
-    # Owner decision 12/07/2026: every client Amanda was counted on is NOT hers. Atias, Piediscalzi,
-    # Bryan Rivera and Wilmer Rivera belong to Uriel Rendon; all the others to Alberto Manzor.
-    # Her only pay is new-business commission on policies she keyed new in 2026 (below).
-    if cls in ('hers', 'hers-name'):
-        pk = keys(t['policy'])[0]
-        keep_new_client = pk == '6277597529'          # Jose Negrete: brand-new client she wrote (10/02/2026)
-        if not keep_new_client:
-            to = 'Uriel Rendon' if pk in URIEL else 'Alberto Manzor'
-            t['reassigned'] = to
-            amanda_new = [e for e in es if is_new(e) and e.get('agent') == AGENT and keyed_by_agent(e) and (e.get('entryDate') or '') >= '2026-09-01']
-            if amanda_new and str(t['tran']).lower().startswith('new'):
-                cls, how = 'newbiz', 'new business she wrote'     # new-business commission only
-            else:
-                cls = 'other'
-            if o: o = dict(o, agent=to)
-            oa = to
+    # Owner decision (final): Amanda is paid renewals only on the clients on the reviewed
+    # first-to-report list (Amanda_First_To_Report_Final.csv). Clients the owner moved to
+    # Alberto Manzor / Uriel Rendon are excluded. Atias, Piediscalzi, Bryan Rivera and
+    # Wilmer Rivera were set to Uriel earlier and stay out. New-business commission on a
+    # policy she writes new is paid either way.
+    nks = {nk(e.get('customerName')) for e in es} | ({nk(o.get('customerName'))} if o else set())
+    nks.discard('')
+    in_final = bool(nks & FINAL) or (not es and any(full_name_match(t['name'], n) for n in FINAL_NAMES))
+    pk = (keys(t['policy']) or [''])[0]
+    reass = [REASS[n] for n in nks if n in REASS]
+    if pk in URIEL: reass = ['Uriel Rendon']
+    if in_final and not reass:
+        cls, how = 'hers', how or 'first-to-report list'
+        oa = AGENT
+        if o: o = dict(o, agent=AGENT)
+    elif cls in ('hers', 'hers-name', 'other') and (reass or o is not None and False):
+        t['reassigned'] = reass[0] if reass else 'Alberto Manzor'
+        cls = 'other'
+    elif cls in ('hers', 'hers-name'):
+        t['reassigned'] = 'Alberto Manzor'
+        cls = 'other'
+    if cls != 'hers':
+        amanda_new = [e for e in es if is_new(e) and e.get('agent') == AGENT and keyed_by_agent(e) and (e.get('entryDate') or '') >= '2026-09-01']
+        if amanda_new and str(t['tran']).lower().startswith('new'):
+            cls, how = 'newbiz', 'new business she wrote'
     t['cls'], t['how'] = cls, how
     t['promo'] = bool(t.get('promo'))
     t['orig'] = dict(id=o['id'], date=o.get('entryDate'), agent=(oa if how in ('Agent On Record', 'First New entry') else o.get('agent')), customer=o.get('customerName'),
