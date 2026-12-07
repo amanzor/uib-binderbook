@@ -35,6 +35,7 @@ def full_name_match(a, b_):
 
 all_news = [e for e in b if is_new(e) and e.get('agent')]
 
+URIEL = {'864173304', '874159421', '6219229801', '939283178'}
 out, stats = [], Counter()
 for t in T:
     es = [e for k in keys(t['policy']) for e in idx.get(k, [])]
@@ -66,6 +67,22 @@ for t in T:
             cls = 'review'
         elif not es:
             cls = 'nobinder'
+    # Owner decision 12/07/2026: every client Amanda was counted on is NOT hers. Atias, Piediscalzi,
+    # Bryan Rivera and Wilmer Rivera belong to Uriel Rendon; all the others to Alberto Manzor.
+    # Her only pay is new-business commission on policies she keyed new in 2026 (below).
+    if cls in ('hers', 'hers-name'):
+        pk = keys(t['policy'])[0]
+        keep_new_client = pk == '6277597529'          # Jose Negrete: brand-new client she wrote (10/02/2026)
+        if not keep_new_client:
+            to = 'Uriel Rendon' if pk in URIEL else 'Alberto Manzor'
+            t['reassigned'] = to
+            amanda_new = [e for e in es if is_new(e) and e.get('agent') == AGENT and keyed_by_agent(e) and (e.get('entryDate') or '') >= '2026-09-01']
+            if amanda_new and str(t['tran']).lower().startswith('new'):
+                cls, how = 'newbiz', 'new business she wrote'     # new-business commission only
+            else:
+                cls = 'other'
+            if o: o = dict(o, agent=to)
+            oa = to
     t['cls'], t['how'] = cls, how
     t['promo'] = bool(t.get('promo'))
     t['orig'] = dict(id=o['id'], date=o.get('entryDate'), agent=(oa if how in ('Agent On Record', 'First New entry') else o.get('agent')), customer=o.get('customerName'),

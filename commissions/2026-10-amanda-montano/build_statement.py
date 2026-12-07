@@ -21,7 +21,7 @@ MONTH = '2026-10'
 M = json.load(open('matched.json'))
 b, idx = load_binder()
 
-mine = [t for t in M if t['cls'] in ('hers', 'hers-name')]
+mine = [t for t in M if t['cls'] in ('hers', 'hers-name', 'newbiz')]
 promo = [t for t in mine if t.get('promo')]
 mine = [t for t in mine if not t.get('promo')]
 
@@ -35,7 +35,7 @@ for t in mine:
     p['txns'].append({k2: t[k2] for k2 in ('tran', 'date', 'prem', 'rate', 'comm', 'name')})
     p['comm'] = round(p['comm'] + t['comm'], 2)
 for p in pol.values():
-    p['is_new'] = p['basis'] == 'hers' and (p['orig_date'] or '') >= '2026-09-01'
+    p['is_new'] = any(str(x['tran']).lower().startswith('new') for x in p['txns'])
     p['amanda'] = round(p['comm'] * SPLIT, 2)
     p['agency'] = round(p['comm'] - p['amanda'], 2)
     p['trans'] = ', '.join(dict.fromkeys(x['tran'].split(' (')[0] for x in p['txns']))
@@ -60,12 +60,12 @@ summary = dict(gross=tot(rows, 'comm'), amanda=tot(rows, 'amanda'), agency=tot(r
 # Not counted: Amanda entered later terms, but the first New Business entry is someone else's (or none exists).
 not_hers = OrderedDict()
 for t in M:
-    if t['cls'] in ('other', 'review') and any(e['agent'] == AGENT for e in t['entries']) and not t.get('promo'):
+    if (t['cls'] in ('other', 'review') or t.get('reassigned')) and (t.get('reassigned') or any(e['agent'] == AGENT for e in t['entries'])) and not t.get('promo') and t['cls'] != 'newbiz':
         o = t['orig'] or {}
         n = not_hers.setdefault((t['carrier'], t['policy']), dict(
-            carrier=t['carrier'], policy=t['policy'], customer=t['entries'][-1]['customer'], comm=0.0,
+            carrier=t['carrier'], policy=t['policy'], customer=(t['entries'][-1]['customer'] if t['entries'] else (t['orig'] or {}).get('customer', t['name'])), comm=0.0,
             orig_agent=o.get('agent', ''), orig_date=o.get('date', ''), how=t['how'],
-            amanda_entries=', '.join(sorted({e['type'] for e in t['entries'] if e['agent'] == AGENT}))))
+            amanda_entries=', '.join(sorted({e['type'] for e in t['entries'] if e['agent'] == AGENT})) or '—'))
         n['comm'] = round(n['comm'] + t['comm'], 2)
 not_hers = list(not_hers.values())
 

@@ -2,26 +2,25 @@
 
 ## Commission rule — Amanda Montano
 
-1. **Original agent = the binder book / AMS.** A policy counts for Amanda only when the binder
-   book / AMS shows her as the original agent: the **Agent On Record** stamped when the book was
-   first transferred (Monday.com import), or, where none was stamped, the agent on the first
-   New Business entry. Where the two disagree, Agent On Record wins.
-2. **A client that already had another original agent is not hers.** She earns no renewal
-   commission on it, only new-business commission on policies she writes.
-3. **The carrier statement does not decide ownership.** The agent or producer a carrier
-   prints is never read.
-4. **25% split** on the carrier commission; chargebacks are split the same way.
+1. **Original agent = the binder book / AMS**, confirmed by the owner on 12/07/2026. Renewals,
+   endorsements and cancellations are paid to Amanda only on clients she wrote as new clients
+   for the first time. If the client already had an original agent it is not her client.
+2. **New business is paid either way:** on a policy Amanda writes new she earns the
+   new-business commission, even when the client belongs to another agent.
+3. **25% split** on that commission; chargebacks are split the same way.
+4. The carrier-printed agent is never used.
+
+Owner's reassignment of every client previously counted for Amanda: Oshri Atias, Zsuzsanna
+Piediscalzi, Bryan Rivera and Wilmer Rivera are **Uriel Rendon's**; all the others are
+**Alberto Manzor's**. The change list for the AMS is `AMS_Agent_On_Record_changes.csv`.
 
 ## Result
 
-| | Policies | Commission | Amanda 25% |
-|---|---:|---:|---:|
-| A. Original agent on the policy's own binder entries | 31 | $4,012.87 | $1,003.21 |
-| B. Same client, new policy number — linked by client name | 8 | $248.78 | $62.21 |
-| **Total** | **39** | **$4,261.65** | **$1,065.42** |
-
-Five clients where the AMS client record also lists another agent ($1,049.73 of commission,
-$262.43 at 25%) are flagged for confirmation in the PDF.
+| | Commission | Amanda 25% |
+|---|---:|---:|
+| Jose Negrete — brand-new client she wrote 10/02/2026 (new + first-year endorsements) | $280.65 | $70.16 |
+| Raul Fuenteseca — new policy 10/12/2026, client belongs to another agent (new business only) | $140.55 | $35.14 |
+| **Total** | **$421.20** | **$105.30** |
 
 ## How ownership is decided (`match.py`)
 
