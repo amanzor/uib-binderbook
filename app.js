@@ -27,7 +27,7 @@ const _SB_HEADERS = {
 //  the new file. APP_BUILD must be a monotonically increasing integer
 //  (yyyymmdd, plus a trailing digit if you ship twice in a day).
 // ============================================================
-const APP_BUILD = 202612070;
+const APP_BUILD = 202612071;
 
 let _appOutdated = false;
 // Check for a newer published build as soon as any page opens, so a phone
@@ -10394,7 +10394,21 @@ const _acCents   = v => Math.round((v || 0) * 100) / 100;   // tidies a sum of c
 const _acMoney = v => (v < 0 ? '-$' : '$') + Math.abs(v || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const _acIsSet = v => v !== null && v !== undefined && v !== '' && isFinite(Number(v));
 const _acMonthValue = label => { const [n, y] = String(label).split(' '); const d = new Date(`${n} 1, ${y}`); return isNaN(d) ? 0 : d.getTime(); };
-const _acAgentOf = e => String((e && e.agentMatch) || '').trim() || AC_UNASSIGNED;
+
+// A name that differs from a roster name only in case is that agent, as the
+// AMS Agency Profile counts it (agentsFromBinderBook in agency.js), so
+// "jorge castro" on an entry or a statement line is Jorge Castro here too.
+function _acNameFix() {
+    let master = {};
+    try { master = JSON.parse(localStorage.getItem('agentMasterData')) || {}; } catch (e) {}
+    const byLower = {};
+    Object.keys(master).forEach(k => { byLower[k.trim().toLowerCase()] = k; });
+    return n => {
+        n = String(n || '').trim();
+        return (!n || master[n]) ? n : (byLower[n.toLowerCase()] || n);
+    };
+}
+const _acAgentOf = (e, fix) => fix((e && e.agentMatch) || '') || AC_UNASSIGNED;
 
 // The same roster, in the same order, as the AMS Agency Profile's agent
 // rules (agentsFromBinderBook in agency.js): everyone on Agent Management,
@@ -10402,10 +10416,11 @@ const _acAgentOf = e => String((e && e.agentMatch) || '').trim() || AC_UNASSIGNE
 function _acRoster() {
     let master = {};
     try { master = JSON.parse(localStorage.getItem('agentMasterData')) || {}; } catch (e) {}
+    const fix = _acNameFix();
     const rows = {};
     Object.keys(master).forEach(name => { rows[name] = { name, policies: 0 }; });
     (allData || []).forEach(e => {
-        const n = (e && e.agent) ? String(e.agent).trim() : '';
+        const n = fix(e && e.agent);
         if (!n) return;
         if (!rows[n]) rows[n] = { name: n, policies: 0 };
         rows[n].policies += 1;
@@ -10456,8 +10471,8 @@ function _acSplit(earnedCents, pct) {
 // One agent's month: what they wrote (their Binder Book entries dated in the
 // month) and what the carriers paid on their policies (that month's statement
 // lines).
-function _acMonthFor(name, production, stmt, pct) {
-    const lines  = (stmt ? stmt.entries : []).filter(e => _acAgentOf(e) === name);
+function _acMonthFor(name, production, stmt, pct, fix) {
+    const lines  = (stmt ? stmt.entries : []).filter(e => _acAgentOf(e, fix) === name);
     const earned = lines.map(e => _acToCents(e.commission));
     const split  = pct == null ? null : _acSplit(earned, pct);
     return {
@@ -10472,25 +10487,26 @@ function _acMonthFor(name, production, stmt, pct) {
 function _acBuildRows(monthLabel) {
     const stmt  = csGetCombined(monthLabel);
     const rules = _acCommissionRules();
+    const fix   = _acNameFix();
     const names = _acRoster().map(r => r.name);
     // A line can carry a name the roster no longer lists (merged or renamed
     // since the statement was imported). List it rather than lose its money.
     (stmt ? stmt.entries : []).forEach(e => {
-        const n = _acAgentOf(e);
+        const n = _acAgentOf(e, fix);
         if (n !== AC_UNASSIGNED && !names.includes(n)) names.push(n);
     });
     // The month's entries by agent, in one pass over the book.
     const written = {};
     allData.forEach(e => {
         if (!e || _entryMonth(e) !== monthLabel) return;
-        const n = String(e.agent || '').trim();
+        const n = fix(e.agent);
         (written[n] = written[n] || []).push(e);
     });
     const rows = names.map(name => {
         const rule = _acRuleFor(name, rules);
-        return Object.assign({ name, rule }, _acMonthFor(name, written[name] || [], stmt, rule.pct));
+        return Object.assign({ name, rule }, _acMonthFor(name, written[name] || [], stmt, rule.pct, fix));
     });
-    const unassigned = _acMonthFor(AC_UNASSIGNED, [], stmt, null);
+    const unassigned = _acMonthFor(AC_UNASSIGNED, [], stmt, null, fix);
     if (unassigned.txns.length) rows.push(Object.assign({ name: AC_UNASSIGNED, rule: null }, unassigned));
     return rows;
 }
@@ -10583,10 +10599,11 @@ function acCloseAgent() {
 // Every month this agent wrote business or has a statement: what they wrote
 // and what they earned. Commission is at today's rule.
 function _acHistory(name, pct) {
+    const fix = _acNameFix();
     const byMonth = {};
     const bucket = m => byMonth[m] || (byMonth[m] = { month: m, policies: 0, premium: 0, txns: 0, earnedCents: [], hasStmt: false });
     allData.forEach(e => {
-        if (!e || String(e.agent || '').trim() !== name) return;
+        if (!e || fix(e.agent) !== name) return;
         const m = _entryMonth(e);
         if (!m) return;
         const b = bucket(m);
@@ -10598,7 +10615,7 @@ function _acHistory(name, pct) {
         const b = bucket(m);
         b.hasStmt = true;
         (stmt ? stmt.entries : []).forEach(e => {
-            if (_acAgentOf(e) === name) b.earnedCents.push(_acToCents(e.commission));
+            if (_acAgentOf(e, fix) === name) b.earnedCents.push(_acToCents(e.commission));
         });
     });
     Object.values(byMonth).forEach(b => {
