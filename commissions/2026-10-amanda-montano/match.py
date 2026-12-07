@@ -5,11 +5,13 @@ from who created the policy's first New Business entry in the binder.
   hers      policy number has a New Business entry and the earliest one is Amanda's
   hers-name policy has no New entry under that number, but the same client's
             earliest New entry (matched by full name; same carrier preferred) is Amanda's
+  imported  the first New entry carries Amanda's name but was bulk-loaded from the
+            Monday.com board, not keyed by her -> not paid, listed for confirmation
   review    Amanda has entries on the policy but no New Business entry -> not paid
 """
 import json, re
 from collections import Counter
-from book import AGENT, keys, toks, same_person, load_binder, is_new, original
+from book import AGENT, keys, toks, same_person, load_binder, is_new, original, keyed_by_agent
 
 c = json.load(open('carriers.json'))
 b, idx = load_binder()
@@ -47,6 +49,14 @@ for t in T:
     if o:
         cls = 'hers' if o['agent'] == AGENT else 'other'
         how = 'policy number'
+        if cls == 'hers' and not keyed_by_agent(o):
+            # Her name is on the first New entry only through a bulk import. A New entry she
+            # keyed herself later on the same policy still counts; otherwise it does not.
+            own = [e for e in es if is_new(e) and e.get('agent') == AGENT and keyed_by_agent(e)]
+            if own:
+                o = own[0]
+            else:
+                cls = 'imported'
     else:
         # No New entry under this number: look for the client's New entry by name, same carrier.
         cust = es[-1].get('customerName') if es else t['name']
@@ -58,7 +68,7 @@ for t in T:
         if cand:
             o = cand[0]
             t['link_carrier'] = o.get('company')
-            cls = 'hers-name' if o['agent'] == AGENT else 'other'
+            cls = 'other' if o['agent'] != AGENT else ('hers-name' if keyed_by_agent(o) else 'imported')
             how = 'client name'
         elif any(e.get('agent') == AGENT for e in es):
             cls = 'review'
@@ -73,7 +83,7 @@ for t in T:
     out.append(t)
 
 print(stats)
-for cls in ('hers-name', 'review'):
+for cls in ('hers', 'hers-name', 'imported'):
     print('\n##', cls, round(sum(t['comm'] for t in out if t['cls'] == cls), 2))
     for t in out:
         if t['cls'] == cls:

@@ -2,39 +2,41 @@
 
 ## Commission rule — Amanda Montano
 
-1. **Original agent.** A policy counts for Amanda only when **she created its first New
-   Business entry** in the binder book, at any date back to the first entry on file.
-   Renewals, endorsements and cancellations of that policy follow her as the original
-   agent, whoever entered the later terms.
-2. **The carrier statement does not decide ownership.** The agent or producer a carrier
+1. **Original agent.** A policy counts for Amanda only when **she keyed its first New
+   Business entry** into the binder book herself, at any date back to her first entry
+   (November 2021). Renewals, endorsements and cancellations of that policy follow her as
+   the original agent, whoever entered the later terms.
+2. **Bulk-imported rows do not count.** Rows loaded from the Monday.com board (ids
+   `17621000xxxxx`, stamped 8:00 AM) carry an agent name but were not created by that
+   agent, so they do not show who wrote the business.
+3. **The carrier statement does not decide ownership.** The agent or producer a carrier
    prints is never read. The statement supplies only the commission amount.
-3. **25% split.** Amanda is paid 25% of the carrier commission on her policies; the agency
+4. **25% split.** Amanda is paid 25% of the carrier commission on her policies; the agency
    keeps 75%. Chargebacks are split the same way.
-
-A renewal entry Amanda keyed on a policy first written by another agent does **not** count.
 
 ## Result
 
 | | Policies | Commission | Amanda 25% |
 |---|---:|---:|---:|
-| A. Matched by policy number to a New Business entry Amanda created | 31 | $4,024.80 | $1,006.21 |
-| B. Same client, new policy number — linked by client name | 8 | $248.78 | $62.21 |
-| **Total** | **39** | **$4,273.58** | **$1,068.42** |
+| A. Matched by policy number to a New Business entry Amanda keyed herself | 16 | $600.53 | $150.14 |
+| B. Same client, new policy number — linked by client name | 1 | $11.73 | $2.93 |
+| **Total** | **17** | **$612.26** | **$153.07** |
 
 | Carrier | Policies | Commission | Amanda 25% |
 |---|---:|---:|---:|
-| Progressive | 16 | $1,863.12 | $465.79 |
-| Kemper / Infinity | 6 | $1,599.10 | $399.77 |
-| GEICO | 8 | $677.22 | $169.31 |
-| United Auto | 8 | $120.14 | $30.05 |
+| Progressive | 5 | ($9.29) | ($2.32) |
+| Kemper / Infinity | 1 | $46.90 | $11.72 |
+| GEICO | 5 | $503.95 | $125.99 |
+| United Auto | 5 | $56.70 | $14.18 |
 | Amwins | 1 | $14.00 | $3.50 |
 
-New business written in September–October 2026 is $494.61 of the commission (4 policies);
-the rest is renewals and adjustments on policies she originally wrote.
+**Not counted, to confirm:** 22 policies ($3,661.32 of commission, $915.35 at 25%) where
+Amanda's name is on the first New entry only through the Monday.com bulk import.
 
 **Not counted:** 42 policies ($2,464.09 of commission) where Amanda has a renewal or other
 entry but the first New Business entry is another agent's, or no New Business entry exists.
-They are listed in the PDF and on the workbook's *Not Counted* tab.
+
+Both lists are in the PDF and the workbook.
 
 ## How ownership is decided (`match.py`)
 

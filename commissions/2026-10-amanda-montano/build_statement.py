@@ -1,9 +1,10 @@
 """Amanda Montano — October 2026 commission statement.
 
 RULE
-  * Original agent: a policy is Amanda's only if SHE created its first New
-    Business entry in the binder book (any date, back to the first entry on
-    file). Renewals, endorsements and cancellations of those policies follow
+  * Original agent: a policy is Amanda's only if SHE keyed its first New
+    Business entry into the binder book herself (any date, back to her first
+    entry in November 2021). Rows bulk-loaded from the Monday.com board that
+    carry her name were not created by her and do not count. Renewals, endorsements and cancellations of those policies follow
     the original agent, whoever entered the later terms. What the carrier
     statement prints as agent / producer is never used.
   * Amanda is paid 25% of the carrier commission on those policies; the
@@ -78,7 +79,20 @@ for e in sorted(b, key=lambda e: e.get('entryDate') or ''):
                             customer=e.get('customerName'), premium=e.get('basePremium'),
                             on_statement=bool(ks & on), counted=bool(ks & paid)))
 
-json.dump(dict(rows=rows, summary=summary, by_carrier=by_carrier, promo=promo, not_hers=not_hers, october=october),
+# Not counted: Amanda's name is on the first New entry only through the Monday.com bulk load.
+imported = OrderedDict()
+for t in M:
+    if t['cls'] == 'imported' and not t.get('promo'):
+        o = t['orig']
+        n = imported.setdefault((t['carrier'], t['policy']), dict(carrier=t['carrier'], policy=t['policy'], customer=o['customer'],
+                                orig_date=o['date'], orig_policy=o['policy'], how=t['how'], comm=0.0))
+        n['comm'] = round(n['comm'] + t['comm'], 2)
+imported = list(imported.values())
+for n in imported:
+    n['amanda'] = round(n['comm'] * SPLIT, 2)
+summary['imp_n'], summary['imp_gross'], summary['imp_amanda'] = len(imported), tot(imported, 'comm'), tot(imported, 'amanda')
+
+json.dump(dict(rows=rows, summary=summary, by_carrier=by_carrier, promo=promo, not_hers=not_hers, imported=imported, october=october),
           open('statement.json', 'w'), indent=1, default=str)
 print(json.dumps(summary, indent=1)); print(json.dumps(by_carrier, indent=1))
 print('promo excluded', [(t['name'], t['comm']) for t in promo])

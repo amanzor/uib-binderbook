@@ -1,5 +1,6 @@
 """Shared helpers: policy-number keys and the original-agent lookup."""
 import re, json
+from datetime import datetime, timezone
 from collections import defaultdict
 
 AGENT = 'Amanda Montano'
@@ -58,6 +59,20 @@ def load_binder():
 
 def is_new(e):
     return str(e.get('policyType') or '').strip().lower() == 'new'
+
+
+def keyed_by_agent(e):
+    """True when the entry was keyed into the Binder Book by the agent at the
+    time of sale: its id is the save timestamp and falls on the entry date.
+    Rows bulk-loaded from the Monday.com board (ids 17621000xxxxx, stamped
+    8:00 AM) and other batch imports carry an agent name but were not created
+    by that agent, so they do not prove who wrote the business."""
+    try:
+        ts = datetime.fromtimestamp(int(e['id']) / 1000, timezone.utc)
+        ed = datetime.strptime(e.get('entryDate') or '', '%Y-%m-%d').replace(tzinfo=timezone.utc)
+    except (ValueError, TypeError, OverflowError):
+        return False
+    return abs((ts - ed).total_seconds()) <= 2 * 86400
 
 
 def original(entries):
