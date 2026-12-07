@@ -3451,7 +3451,10 @@
                         </select>
                     </div>
                     <div class="form-group">
-                        <label>Insurance Company</label>
+                        <label style="display:flex;justify-content:space-between;align-items:center;">
+                            <span>Insurance Company</span>
+                            <button type="button" class="btn-success btn-sm" onclick="openAddCarrierModal('editCompany')" style="padding:2px 8px;font-size:11px;"><i data-lucide="plus-circle"></i> Add</button>
+                        </label>
                         <select id="editCompany">
                             <option value="">Select Company</option>
                         </select>
