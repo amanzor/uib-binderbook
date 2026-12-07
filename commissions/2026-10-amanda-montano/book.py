@@ -76,7 +76,17 @@ def keyed_by_agent(e):
 
 
 def original(entries):
-    """Original agent of a policy = agent on its earliest New Business entry."""
-    news = sorted((e for e in entries if is_new(e) and e.get('agent')),
-                  key=lambda e: (e.get('entryDate') or '9999', e.get('id') or 0))
-    return news[0] if news else None
+    """Original agent of a policy, honoring what the binder / AMS recorded when
+    the book was first transferred:
+      1. the Agent On Record stamped on the policy's imported rows
+         (the agent on the client's first entry at transfer), else
+      2. the agent on the policy's earliest New Business entry.
+    Returns (agent, entry, basis)."""
+    es = sorted(entries, key=lambda e: (e.get('entryDate') or '9999', e.get('id') or 0))
+    for e in es:
+        if e.get('agentOnRecord'):
+            return e['agentOnRecord'], e, 'Agent On Record'
+    news = [e for e in es if is_new(e) and e.get('agent')]
+    if news:
+        return news[0]['agent'], news[0], 'First New entry'
+    return None, None, ''

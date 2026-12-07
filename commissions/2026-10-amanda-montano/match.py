@@ -45,18 +45,10 @@ for t in T:
     t['entries'] = [dict(id=e['id'], date=e.get('entryDate'), type=e.get('policyType'), agent=e.get('agent'),
                          customer=e.get('customerName'), policy=e.get('policyNumber'), premium=e.get('basePremium'),
                          company=e.get('company'), lob=e.get('lineOfBusiness')) for e in es]
-    o, cls, how = original(es), 'other', ''
+    oa, o, how = original(es)
+    cls = 'other'
     if o:
-        cls = 'hers' if o['agent'] == AGENT else 'other'
-        how = 'policy number'
-        if cls == 'hers' and not keyed_by_agent(o):
-            # Her name is on the first New entry only through a bulk import. A New entry she
-            # keyed herself later on the same policy still counts; otherwise it does not.
-            own = [e for e in es if is_new(e) and e.get('agent') == AGENT and keyed_by_agent(e)]
-            if own:
-                o = own[0]
-            else:
-                cls = 'imported'
+        cls = 'hers' if oa == AGENT else 'other'
     else:
         # No New entry under this number: look for the client's New entry by name, same carrier.
         cust = es[-1].get('customerName') if es else t['name']
@@ -68,7 +60,7 @@ for t in T:
         if cand:
             o = cand[0]
             t['link_carrier'] = o.get('company')
-            cls = 'other' if o['agent'] != AGENT else ('hers-name' if keyed_by_agent(o) else 'imported')
+            cls = 'hers-name' if o['agent'] == AGENT else 'other'
             how = 'client name'
         elif any(e.get('agent') == AGENT for e in es):
             cls = 'review'
@@ -76,14 +68,14 @@ for t in T:
             cls = 'nobinder'
     t['cls'], t['how'] = cls, how
     t['promo'] = bool(t.get('promo'))
-    t['orig'] = dict(id=o['id'], date=o.get('entryDate'), agent=o.get('agent'), customer=o.get('customerName'),
+    t['orig'] = dict(id=o['id'], date=o.get('entryDate'), agent=(oa if how in ('Agent On Record', 'First New entry') else o.get('agent')), customer=o.get('customerName'),
                      policy=o.get('policyNumber'), source=o.get('source')) if o else None
     t['name_ok'] = same_person(t['name'], (o or (es[-1] if es else {})).get('customerName')) if t['name'] else None
     stats[cls] += 1
     out.append(t)
 
 print(stats)
-for cls in ('hers', 'hers-name', 'imported'):
+for cls in ('hers-name', 'review'):
     print('\n##', cls, round(sum(t['comm'] for t in out if t['cls'] == cls), 2))
     for t in out:
         if t['cls'] == cls:

@@ -35,12 +35,11 @@ doc = SimpleDocTemplate(OUT + '.pdf', pagesize=letter, topMargin=0.55*inch, bott
 st = [Paragraph('Commission Statement — Amanda Montano', title),
       Paragraph('October 2026 carrier statements  |  Prepared 12/07/2026', sub)]
 rule = Table([[Paragraph('<b>AGENT COMMISSION RULE — AMANDA MONTANO</b>', ParagraphStyle('r', parent=body, textColor=NAVY, fontSize=9.5))],
-    [Paragraph('1.&nbsp; <b>Original agent.</b> A policy counts for Amanda only when <b>she keyed its first New Business entry</b> into the '
-               'binder book herself, at any date back to her first entry (November 2021). Rows bulk-loaded from the Monday.com board that '
-               'carry her name were not created by her and are not counted. Renewals, endorsements and cancellations of that policy '
-               'follow her as the original agent, whoever entered the later terms.', body)],
-    [Paragraph('2.&nbsp; <b>The carrier statement does not decide ownership.</b> The agent or producer a carrier prints is not used. '
-               'The carrier statement supplies only the commission amount.', body)],
+    [Paragraph('1.&nbsp; <b>Original agent = the binder book / AMS.</b> A policy counts for Amanda only when the binder book / AMS shows '
+               '<b>her as the original agent</b>: the Agent On Record stamped when the book was first transferred, or, where none was stamped, '
+               'the agent on the first New Business entry. Her renewals, endorsements and cancellations are paid only on those clients.', body)],
+    [Paragraph('2.&nbsp; <b>Clients that already had another original agent are not hers.</b> She earns no renewal commission on them, '
+               'only new-business commission on policies she writes. The agent printed on a carrier statement is never used.', body)],
     [Paragraph('3.&nbsp; <b>25% split.</b> Amanda is paid 25% of the carrier commission on her policies; the agency keeps 75%. '
                'Chargebacks are split the same way.', body)]],
     colWidths=[7.3*inch])
@@ -48,7 +47,7 @@ rule.setStyle(TableStyle([('BOX', (0, 0), (-1, -1), 1, AMBERLINE), ('BACKGROUND'
     ('LEFTPADDING', (0, 0), (-1, -1), 9), ('TOPPADDING', (0, 0), (-1, -1), 2.5), ('BOTTOMPADDING', (0, 0), (-1, -1), 2.5)]))
 st += [rule, Paragraph('Summary', sect)]
 summ = [['', 'Policies', 'Commission', 'Amanda 25%'],
-        ['A.  Matched by policy number to a New Business entry Amanda keyed herself', str(T['a_n']), m(T['a_gross']), m(T['a_amanda'])],
+        ['A.  Original agent on the policy\'s own binder entries (Agent On Record or first New entry)', str(T['a_n']), m(T['a_gross']), m(T['a_amanda'])],
         ['B.  Same client, new policy number — linked by client name to her New Business entry', str(T['b_n']), m(T['b_gross']), m(T['b_amanda'])],
         ['Gross commission on Amanda\'s policies', str(T['policies']), m(T['gross']), ''],
         ['Agency share (75%)', '', m(T['agency']), ''],
@@ -74,9 +73,7 @@ st.append(Paragraph('"New business" is a policy Amanda wrote in September or Oct
     'cancellation on a policy she originally wrote. Commission comes from the six statements uploaded for October 2026 — Progressive '
     '(detailed statement run 11/12/2026), Kemper/Infinity, GEICO, Ocean Harbor, United Auto and Amwins — and each read ties to the total the '
     'carrier prints. No National General statement was uploaded for October, and Ocean Harbor had no policy originally written by Amanda. '
-    f'Not counted: {T["imp_n"]} policies ({m(T["imp_gross"])} of commission) where her name is on the first New entry only through the '
-    'Monday.com bulk import — listed on the last page. '
-    'United Auto\'s 3% promotional incentive lines are excluded, as on the office statements.', note))
+       'United Auto\'s 3% promotional incentive lines are excluded, as on the office statements.', note))
 
 # ---- detail
 st.append(PageBreak())
@@ -138,38 +135,21 @@ for j, row in enumerate(nt):
         sty += [('BACKGROUND', (0, j), (-1, j), LIGHT), ('FONTNAME', (0, j), (-1, j), 'Helvetica-Bold'), ('TEXTCOLOR', (0, j), (-1, j), NAVY)]
 t = Table(nt, colWidths=[2.1*inch, 1.1*inch, 1.15*inch, 2.1*inch, 0.85*inch], repeatRows=1); t.setStyle(TableStyle(sty)); st.append(t)
 
-IM = S['imported']
-st.append(Paragraph('Not counted — Amanda named only by the Monday.com bulk import (please confirm)', sect))
-st.append(Paragraph('The first New Business entry on these policies shows Amanda as agent, but the row was bulk-loaded from the Monday.com board, '
-    'not keyed by her at the time of sale. If any of them is a client she really wrote, tell me and it is added at 25%.', note))
-it = [['Insured', 'Statement policy', 'Imported New entry', 'Commission', '25% if added']]
-for n in IM:
-    it.append([Paragraph(n['customer'], cell), f"{n['carrier']} {n['policy']}",
-               Paragraph(d(n['orig_date']) + (' — by client name' if n['how'] == 'client name' else ''), cell), m(n['comm']), m(n['amanda'])])
-it.append(['Total', '', '', m(T['imp_gross']), m(T['imp_amanda'])])
-t = Table(it, colWidths=[1.9*inch, 2.0*inch, 1.7*inch, 0.85*inch, 0.85*inch], repeatRows=1)
-t.setStyle(TableStyle(base + [('ALIGN', (3, 0), (-1, -1), 'RIGHT'), ('FONTSIZE', (0, 1), (-1, -1), 7.6),
-    ('FONTNAME', (0, -1), (-1, -1), 'Helvetica-Bold'), ('LINEABOVE', (0, -1), (-1, -1), 0.6, NAVY)]))
-st.append(t)
 st.append(Paragraph('Review items', sect))
 nonew = [n for n in NH if not n['orig_agent']]
 items = [
- 'No New Business entry exists anywhere in the binder for: '
- + '; '.join(f"{n['customer']} ({n['carrier']} {n['policy']}, {m(n['comm'])}; Amanda entered: {n['amanda_entries']})" for n in nonew)
- + '. They are not counted. Galina Yampolsky and Jose Trejo came in as Rewrites entered by Amanda; if a rewrite should count as her new business, '
-   'add 25% of those lines.',
- 'Brelendjeenia Janvier (GEICO 6279720822, $118.10 new; 6265465945, ($69.95) cancel) was entered by Amanda as a Rewrite on 10/12/2026, '
- 'but the client\'s first New Business entry is Uriel Rendon\'s (06/17/2026), so it is not counted.',
+ 'Rule check: the original agent is read from the binder book / AMS (Agent On Record at transfer, else first New entry); the carrier-printed agent was not used. '
+ 'Where the two disagree on a policy, Agent On Record wins: Flores (Progressive 880404178), Morales Zequeira (Kemper 10226531201) and Michel Perez '
+ '(United UAO-054889204) are Amanda on the first New entry but another agent on record, so they are not counted; Wilmer Rivera (Progressive 939283178) is the '
+ 'reverse (Alberto on the first New entry, Amanda on record) and is counted (-$4.56).',
+ 'Please confirm — the AMS client record also shows another agent for: Besner (Progressive 924660858, $868.48; Alberto also listed), Bowman (962703492, $114.30; Jorge also listed), '
+ 'Linares (Kemper 10264632101, $46.90; Alberto also listed), Piediscalzi (874159421, $0.34; Uriel), Ignacio Mora (879772348, $19.71; AMS shows Alberto but Amanda entered the New policy 09/11/2026). Combined $1,049.73 of commission, $262.43 at 25%.',
  'Section B is included in the amount payable: tied to Amanda by client name rather than by policy number.',
- 'Eleanor Weberg (GEICO 6204606682) has four lines that net to $0.00. Cristina Capelo (Progressive, ($240.10)) and Amanda Aidala '
- '(Progressive, ($63.80)) are cancellations charged back at 25%.',
+ 'Eleanor Weberg (GEICO 6204606682) has four lines that net to $0.00. Cristina Capelo (Progressive, ($240.10)) and Amanda Aidala (Progressive, ($63.80)) are cancellations charged back at 25%.',
+ 'No original agent on record anywhere (not counted): Mavileivis Trelles (GEICO 6217627857, ($112.20)), Joel R Munoz (United UAD-605975808, $19.42). '
+ 'Brelendjeenia Janvier (GEICO 6279720822, $118.10 new; 6265465945, ($69.95)) was entered by Amanda as a Rewrite, but Uriel Rendon is the original agent on that client, so it is not counted.',
  'Promotional incentive lines excluded: ' + '; '.join(f"{p['name'].title()} {m(p['comm'])}" for p in S['promo']) + '.',
 ]
-miss = [o for o in S['october'] if not o['on_statement']]
-if miss:
-    items.append('On Amanda\'s October binder with no policy number, so it could not be checked against a statement directly: '
-                 + '; '.join(f"{o['customer']} ({o['type']}, {o['carrier']})" for o in miss)
-                 + '.')
 for i in items: st.append(Paragraph('• ' + i, note))
 doc.build(st)
 
@@ -178,7 +158,7 @@ wb = openpyxl.Workbook(); ws = wb.active; ws.title = 'Statement'
 H = Font(bold=True, color='FFFFFF'); HF = PatternFill('solid', fgColor='1F3864')
 MONEY = '$#,##0.00;[Red]($#,##0.00)'
 ws.append(['Amanda Montano — October 2026 Commission Statement']); ws['A1'].font = Font(bold=True, size=14)
-ws.append(['Rule: original agent — only policies whose first New Business entry in the binder was keyed by Amanda herself (any date; Monday.com bulk-import rows excluded). '
+ws.append(['Rule: original agent — only policies where the binder book / AMS shows Amanda as the original agent (the Agent On Record from the transfer, else the first New entry). '
            'Carrier-printed agent is not used. Amanda 25% / agency 75%.'])
 ws.append([])
 ws.append(['Carrier', 'Insured', 'Policy #', 'Carrier transactions', 'Basis', 'Original New entry', 'Original policy #', 'Commission', 'Amanda 25%', 'Agency 75%'])
@@ -217,15 +197,6 @@ for row in w3.iter_rows(min_row=2, min_col=8, max_col=8): row[0].number_format =
 for col, w in zip('ABCDEFGH', [18, 40, 16, 20, 28, 16, 14, 12]): w3.column_dimensions[col].width = w
 w3.freeze_panes = 'A2'
 
-w5 = wb.create_sheet('Imported - Not Counted')
-w5.append(['Carrier', 'Insured', 'Statement policy #', 'Imported New entry', 'Original policy #', 'Found by', 'Commission', '25% if added'])
-for c in w5[1]: c.font = H; c.fill = HF
-for n in IM:
-    w5.append([n['carrier'], n['customer'], n['policy'], d(n['orig_date']), n['orig_policy'], n['how'], n['comm'], n['amanda']])
-for row in w5.iter_rows(min_row=2, min_col=7, max_col=8):
-    for c in row: c.number_format = MONEY
-for col, w in zip('ABCDEFGH', [18, 34, 18, 18, 18, 14, 12, 12]): w5.column_dimensions[col].width = w
-w5.freeze_panes = 'A2'
 w4 = wb.create_sheet('October Binder')
 w4.append(['Entry date', 'Type', 'Carrier', 'Policy #', 'Insured', 'Premium', 'On October statement', 'Counted for Amanda'])
 for c in w4[1]: c.font = H; c.fill = HF
