@@ -113,7 +113,7 @@ st.append(Paragraph('Review items', sect))
 items = [
  'Skyler Vasquez (Kemper 10273829801): the carrier prints this as New Business ($186.90), but the binder entry is typed Endorsement, so no $10 fee was taken. If it is really new business, the fee applies (net effect: $5.00 less to Uriel).',
  'Cindy Kober (878553991) and Sheila Smith (879160273) were written and cancelled flat on the same statement, netting $0.00, so no $10 fee was taken.',
- 'Not counted: David Betancur (GEICO 6202711138, -$6.16). The latest binder entry is under Amanda Montano. Two Progressive renewals (936574860, 978227653) are likewise on Amanda\'s book.',
+ 'Not counted: David Betancur (GEICO 6202711138, -$6.16). The latest binder entry is under Amanda Montano. Counted for Uriel: Cuc T Nguyen (Progressive 936574860, $250.11) and Stephanie Burroughs (978227653, $123.50) renewals, because the latest binder entry is Uriel\'s even though earlier terms were Amanda\'s.',
  'Several commissions above are on transactions Progressive dated in September (e.g. Scott Kupersmith 879329798, Daina Dixon Bell 879456769); they are on the August statement paid 09/11/2026.',
 ]
 if S['missing']:
