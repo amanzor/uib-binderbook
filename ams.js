@@ -1268,7 +1268,10 @@ async function amsPerformMerge(primaryKey, sourceKeys) {
         if (Array.isArray(src.notes) && src.notes.length) {
             target.notes = (target.notes || []).concat(src.notes);
         }
-        delete contacts[sk];
+        // Leave a removal marker, not a bare delete: the cloud merge keeps the
+        // newer record per client, so a plain delete let the duplicate come back.
+        contacts[sk] = { _deleted: true, mergedInto: primaryKey, updatedAt: new Date().toISOString(),
+                         deletedBy: amsCurrentUser || '', name: (amsClientIndex[sk] && amsClientIndex[sk].displayName) || '' };
     });
     target.updatedAt = new Date().toISOString();
     contacts[primaryKey] = target;
@@ -1510,9 +1513,15 @@ function amsRenderPolicies(key) {
         </tr>` : '';
 
         return `<tr style="cursor:${hasCarrierData ? 'pointer' : 'default'};" ${hasCarrierData ? `onclick="amsTxnToggle(${p.id})"` : ''}>
-            <td style="white-space:nowrap;">${dateStr}</td>
             <td>${amsAgentLink(p.agent, amsEscHtml(p.agent || '—'))}</td>
             <td>${(() => { const t = amsTxnTypeLabel(p, policies); return t ? `<span class="tag tag-blue">${amsEscHtml(t)}</span>` : '<span style="color:var(--gray-400);">—</span>'; })()}</td>
+            <td style="white-space:nowrap;">
+                <span class="policy-status" style="background:${statusBg};color:${statusColor};padding:4px 10px;border-radius:4px;font-size:11px;font-weight:600;display:inline-block;">
+                    ${amsEscHtml(p.policyStatus || status)}
+                </span>
+                ${cancelChip}${memoChip}
+            </td>
+            <td style="white-space:nowrap;">${dateStr}</td>
             <td>${amsEscHtml(p.lineOfBusiness || '—')}</td>
             <td><strong>${amsEscHtml(p.company || '—')}</strong></td>
             <td style="font-family:monospace;font-size:11.5px;">${amsEscHtml(p.policyNumber || '—')}</td>
@@ -1521,12 +1530,6 @@ function amsRenderPolicies(key) {
             <td style="white-space:nowrap;">${window.UIBTerm ? window.UIBTerm.of(p) + ' mo' : amsEscHtml(p.term ? p.term + ' mo' : '—')}</td>
             <td>${amsEscHtml(p.paymentType || p.commissionType || '—')}</td>
             <td>${amsEscHtml(p.mga || '—')}</td>
-            <td style="white-space:nowrap;">
-                <span class="policy-status" style="background:${statusBg};color:${statusColor};padding:4px 10px;border-radius:4px;font-size:11px;font-weight:600;display:inline-block;">
-                    ${amsEscHtml(p.policyStatus || status)}
-                </span>
-                ${cancelChip}${memoChip}
-            </td>
             <td style="white-space:nowrap;" onclick="event.stopPropagation()">
                 <div style="display:flex;gap:4px;align-items:center;flex-wrap:wrap;">
                     ${txnBtnHtml}
@@ -6958,7 +6961,7 @@ function amsToggleClientActions(ev) {
     const open = m.style.display === 'none';
     m.style.display = open ? 'block' : 'none';
     const del = document.getElementById('amsClientActDelete');
-    if (del) del.style.display = (window.UIBAuth && UIBAuth.isExecutive && UIBAuth.isExecutive()) ? '' : 'none';
+    if (del) del.style.display = amsCanDeleteClient() ? '' : 'none';
     if (open) setTimeout(() => document.addEventListener('click', () => { m.style.display = 'none'; }, { once: true }), 0);
 }
 
@@ -6997,8 +7000,13 @@ function amsClientActionMerge() {
     if (chk) { chk.checked = true; amsMergeSelectionChanged(); }
 }
 
+// Executive Admins and the Admin login can delete a client.
+function amsCanDeleteClient() {
+    return amsIsExecutiveUser() || amsIsAdminUser() || !!(window.UIBAuth && UIBAuth.level && UIBAuth.level() === 'admin');
+}
+
 function amsClientActionDelete() {
-    if (!(window.UIBAuth && UIBAuth.isExecutive && UIBAuth.isExecutive())) { alert('Only Executive Admins can delete a client.'); return; }
+    if (!amsCanDeleteClient()) { alert('Only admins can delete a client.'); return; }
     const key = amsActiveKey; const c = amsClientIndex[key];
     if (!c) return;
     const n = c.policies.length;
