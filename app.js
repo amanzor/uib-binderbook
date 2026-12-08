@@ -6182,7 +6182,9 @@ function loadAgentList() {
     const agents = JSON.parse(localStorage.getItem('agentMasterData')) || {};
     let creds = {};
     try { creds = JSON.parse(localStorage.getItem('agentCredentials')) || {}; } catch (e) {}
-    const names = [...new Set([...Object.keys(agents), ...Object.keys(creds)])].sort();
+    // Same list every agent dropdown uses (built-in roster + profiles + sign-ins),
+    // so an agent with no full profile still shows here with an "Add details" button.
+    const names = [...new Set([...getAllAgents(), ...Object.keys(agents), ...Object.keys(creds)])].sort();
     const tbody = document.getElementById('agentListTable');
 
     if (names.length === 0) {
@@ -6193,15 +6195,16 @@ function loadAgentList() {
     let tableHTML = '';
     names.forEach(agentName => {
         const agentData = agents[agentName] || {};
-        const email = agentData.email || (creds[agentName] && creds[agentName].email) || '-';
+        const hasProfile = !!agents[agentName];
+        const email = agentData.email || (creds[agentName] && creds[agentName].email) || _agentEmailFor(agentName) || '-';
         const licenses = agentData.licenses ? agentData.licenses.join(', ') : '-';
         tableHTML += `<tr>
-            <td>${agentData.name || agentName}</td>
+            <td>${escHtml(agentData.name || agentName)}${hasProfile ? '' : ' <span style="font-size:10px;font-weight:700;background:#fef3c7;color:#92400e;border-radius:999px;padding:1px 7px;">details missing</span>'}</td>
             <td>${email}</td>
             <td>${agentData.phone || '-'}</td>
             <td>${licenses}</td>
             <td>
-                <button class="btn-primary btn-sm" data-agent="${escHtml(agentName)}" data-email="${escHtml(email === '-' ? '' : email)}" onclick="editAgent(this.dataset.agent, this.dataset.email)"><i data-lucide="pencil"></i> Edit</button>
+                <button class="btn-primary btn-sm" data-agent="${escHtml(agentName)}" data-email="${escHtml(email === '-' ? '' : email)}" onclick="editAgent(this.dataset.agent, this.dataset.email)"><i data-lucide="pencil"></i> ${hasProfile ? 'Edit' : 'Add details'}</button>
                 <button class="btn-danger btn-sm" data-agent="${escHtml(agentName)}" data-email="${escHtml(email === '-' ? '' : email)}" onclick="deleteAgent(this.dataset.agent, this.dataset.email)"><i data-lucide="trash-2"></i> Delete</button>
             </td>
         </tr>`;
@@ -6235,7 +6238,7 @@ function _findAgentForEdit(agentName, email) {
     let agents = {}, creds = {};
     try { agents = JSON.parse(localStorage.getItem('agentMasterData')) || {}; } catch (e) {}
     try { creds = JSON.parse(localStorage.getItem('agentCredentials')) || {}; } catch (e) {}
-    const em = String(email || (creds[agentName] && creds[agentName].email) || '').trim().toLowerCase();
+    const em = String(email || (creds[agentName] && creds[agentName].email) || (typeof _agentEmailFor === 'function' ? _agentEmailFor(agentName) : '') || '').trim().toLowerCase();
     const byEmail = em && Object.keys(agents).find(n => String((agents[n] || {}).email || '').trim().toLowerCase() === em);
     const key = byEmail || (agents[agentName] ? agentName : '');
     if (key) return { key, agent: agents[key], inMaster: true };

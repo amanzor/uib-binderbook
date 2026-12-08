@@ -263,9 +263,33 @@
     // Anyone who has written business is shown too, even if they were never
     // added to the roster — an agent on policies but not on the list is
     // exactly the thing worth seeing here, not hiding.
+    // The AMS never pulls the agent roster on its own (only the Binder Book
+    // page does), so a browser that has only used the AMS holds a stale or
+    // empty copy. Fetch the cloud copy once and fill in what is missing.
+    var _rosterPulled = false;
+    function pullRoster() {
+        if (_rosterPulled || !window.UIBBinderSync || !UIBBinderSync.readCloud) return;
+        _rosterPulled = true;
+        UIBBinderSync.readCloud('agentMasterData').then(function (r) {
+            if (!r || !r.ok || !r.value || typeof r.value !== 'object' || Array.isArray(r.value)) return;
+            var local = {};
+            try { local = JSON.parse(localStorage.getItem('agentMasterData')) || {}; } catch (e) {}
+            var merged = Object.assign({}, r.value, local);
+            Object.keys(r.value).forEach(function (k) {
+                // fill blanks in a local record from the cloud one
+                if (local[k] && typeof local[k] === 'object') merged[k] = Object.assign({}, r.value[k], local[k]);
+            });
+            var str = JSON.stringify(merged);
+            if (str === JSON.stringify(local)) return;
+            (window.uibCloud && uibCloud.rawSet ? uibCloud.rawSet : localStorage.setItem.bind(localStorage))('agentMasterData', str);
+            if (_tab === 'agents') render();
+        }).catch(function () {});
+    }
+
     function agentsFromBinderBook() {
         var master = {};
         try { master = JSON.parse(localStorage.getItem('agentMasterData')) || {}; } catch (e) {}
+        pullRoster();
 
         var book = [];
         try {
@@ -285,9 +309,25 @@
             };
         });
 
+        // The built-in roster (sign-in emails) counts as the roster too, so
+        // an agent is never flagged just because their profile is incomplete.
+        try {
+            var known = (window.UIBAuth && UIBAuth.KNOWN_AGENTS) || {};
+            Object.keys(known).forEach(function (em) {
+                var nm = known[em]; if (!nm) return;
+                var k = Object.keys(rows).find(function (r) { return r.toLowerCase() === nm.toLowerCase(); });
+                if (k) { if (!rows[k].email) rows[k].email = em; return; }
+                rows[nm] = { name: nm, onRoster: true, email: em, phone: '', address: '', licenses: [],
+                             policies: 0, premium: 0, last: '' };
+            });
+        } catch (e) {}
+
+        var byLower = {};
+        Object.keys(rows).forEach(function (k) { byLower[k.trim().toLowerCase()] = k; });
         book.forEach(function (e) {
             var n = (e && e.agent) ? String(e.agent).trim() : '';
             if (!n) return;
+            if (!rows[n] && byLower[n.toLowerCase()]) n = byLower[n.toLowerCase()];
             if (!rows[n]) {
                 rows[n] = { name: n, onRoster: false, email: '', phone: '', address: '',
                             licenses: [], policies: 0, premium: 0, last: '' };
