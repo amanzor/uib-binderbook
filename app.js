@@ -27,7 +27,7 @@ const _SB_HEADERS = {
 //  the new file. APP_BUILD must be a monotonically increasing integer
 //  (yyyymmdd, plus a trailing digit if you ship twice in a day).
 // ============================================================
-const APP_BUILD = 202612071;
+const APP_BUILD = 202612080;
 
 let _appOutdated = false;
 // Check for a newer published build as soon as any page opens, so a phone
@@ -10398,30 +10398,45 @@ const _acMoney = v => (v < 0 ? '-$' : '$') + Math.abs(v || 0).toLocaleString('en
 const _acIsSet = v => v !== null && v !== undefined && v !== '' && isFinite(Number(v));
 const _acMonthValue = label => { const [n, y] = String(label).split(' '); const d = new Date(`${n} 1, ${y}`); return isNaN(d) ? 0 : d.getTime(); };
 
-// A name that differs from a roster name only in case is that agent, as the
-// AMS Agency Profile counts it (agentsFromBinderBook in agency.js), so
-// "jorge castro" on an entry or a statement line is Jorge Castro here too.
-function _acNameFix() {
+// The roster names the AMS Agency Profile starts from (agentsFromBinderBook
+// in agency.js): everyone on Agent Management, then everyone with a built-in
+// sign-in (UIBAuth.KNOWN_AGENTS) not already there under some capitalisation.
+function _acRosterNames() {
     let master = {};
     try { master = JSON.parse(localStorage.getItem('agentMasterData')) || {}; } catch (e) {}
+    const names = Object.keys(master);
+    try {
+        const known = (window.UIBAuth && UIBAuth.KNOWN_AGENTS) || {};
+        Object.keys(known).forEach(em => {
+            const nm = known[em];
+            if (nm && !names.some(r => r.toLowerCase() === nm.toLowerCase())) names.push(nm);
+        });
+    } catch (e) {}
+    return names;
+}
+
+// A name that differs from a roster name only in case is that agent, as the
+// AMS Agency Profile counts it, so "jorge castro" on an entry or a statement
+// line is Jorge Castro here too.
+function _acNameFix() {
+    const names = _acRosterNames();
+    const exact = new Set(names);
     const byLower = {};
-    Object.keys(master).forEach(k => { byLower[k.trim().toLowerCase()] = k; });
+    names.forEach(k => { byLower[k.trim().toLowerCase()] = k; });
     return n => {
         n = String(n || '').trim();
-        return (!n || master[n]) ? n : (byLower[n.toLowerCase()] || n);
+        return (!n || exact.has(n)) ? n : (byLower[n.toLowerCase()] || n);
     };
 }
 const _acAgentOf = (e, fix) => fix((e && e.agentMatch) || '') || AC_UNASSIGNED;
 
 // The same roster, in the same order, as the AMS Agency Profile's agent
-// rules (agentsFromBinderBook in agency.js): everyone on Agent Management,
-// plus any name a Binder Book entry was written under, busiest first.
+// rules: the roster names above, plus any name a Binder Book entry was
+// written under, busiest first.
 function _acRoster() {
-    let master = {};
-    try { master = JSON.parse(localStorage.getItem('agentMasterData')) || {}; } catch (e) {}
     const fix = _acNameFix();
     const rows = {};
-    Object.keys(master).forEach(name => { rows[name] = { name, policies: 0 }; });
+    _acRosterNames().forEach(name => { rows[name] = { name, policies: 0 }; });
     (allData || []).forEach(e => {
         const n = fix(e && e.agent);
         if (!n) return;
