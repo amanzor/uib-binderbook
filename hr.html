@@ -104,7 +104,7 @@
 
 <button id="maxBtn" style="display:none;" onclick="MX.toggle()">🤖 Max AI · HR</button>
 <div id="maxPanel">
-    <div class="mx-head"><b>🤖 Max AI <small>Human Resources assistant · Claude Haiku</small></b><button onclick="MX.clear()">New chat</button><button onclick="MX.toggle()">✕</button></div>
+    <div class="mx-head"><b>🤖 Max AI <small>HR manager · Claude Haiku</small></b><button onclick="MX.clear()">New chat</button><button onclick="MX.toggle()">✕</button></div>
     <div class="mx-tgt">Employee: <select id="mxTarget"></select></div>
     <div id="mxMsgs"></div>
     <div class="mx-files" id="mxFiles"></div>
@@ -149,7 +149,7 @@
         ['paycheck', 'Final paycheck processed (incl. owed commissions)'], ['cobra', 'Benefits / COBRA notice sent'], ['exit', 'Exit interview']
     ];
 
-    var data = { emp: {}, pto: {}, rev: {}, log: {}, doc: {} };
+    var data = { emp: {}, pto: {}, rev: {}, log: {}, doc: {}, cfg: {} };
     var tab = 'dash', me = null, exec = false, empTab = 'profile', editing = null, ready = false;
 
     // ── Storage: the admin-only hr_store table ─────────────────────────
@@ -176,7 +176,7 @@
             if (!r.ok) throw new Error('HTTP ' + r.status);
             return r.json();
         }).then(function (rows) {
-            data = { emp: {}, pto: {}, rev: {}, log: {}, doc: {} };
+            data = { emp: {}, pto: {}, rev: {}, log: {}, doc: {}, cfg: {} };
             rows.forEach(function (row) { var p = row.key.split(':'); if (data[p[0]]) data[p[0]][p.slice(1).join(':')] = row.value; });
         });
     }
@@ -254,12 +254,12 @@
         var exp = expirations().filter(function (x) { return daysUntil(x.date) <= 30; }).length;
         var t = [['dash', '📊 Dashboard'], ['emp', '👤 Employees'], ['pto', '🌴 Time Off' + (pend ? '<span class="cnt">' + pend + '</span>' : '')],
                  ['lic', '🪪 Licensing & Compliance' + (exp ? '<span class="cnt">' + exp + '</span>' : '')], ['onb', '✅ Onboarding / Offboarding'],
-                 ['rev', '⭐ Reviews & Notes'], ['rep', '📁 Reports'], ['log', '🕑 Activity Log']];
+                 ['rev', '⭐ Reviews & Notes'], ['rep', '📁 Reports'], ['kb', '📘 HR Knowledge'], ['log', '🕑 Activity Log']];
         $('nav').innerHTML = t.map(function (x) { return '<button class="' + (tab === x[0] ? 'on' : '') + '" onclick="HR.go(\'' + x[0] + '\')">' + x[1] + '</button>'; }).join('');
     }
     function render() {
         navRender();
-        var f = { dash: dash, emp: empList, pto: ptoPage, lic: licPage, onb: onbPage, rev: revPage, rep: repPage, log: logPage }[tab];
+        var f = { dash: dash, emp: empList, pto: ptoPage, lic: licPage, onb: onbPage, rev: revPage, rep: repPage, kb: kbPage, log: logPage }[tab];
         $('app').innerHTML = f();
     }
 
@@ -385,6 +385,13 @@
             '<p class="note">Downloads never include Social Security numbers.</p>';
     }
 
+    function kbPage() {
+        var k = data.cfg.knowledge || {};
+        return '<div class="card"><h3>📘 What Max AI should know about UIB<span class="sp"></span><span class="note">' + (k.updatedAt ? 'Saved ' + esc(new Date(k.updatedAt).toLocaleString('en-US')) + ' by ' + esc(k.updatedBy || '') : 'Not set yet') + '</span></h3>' +
+            '<div style="padding:14px 16px;"><p class="note" style="margin-top:0;">Paste your employee handbook and company rules here — PTO and sick policy, holidays, pay schedule, commission rules, dress code, attendance, discipline steps, benefits, who approves what. Max follows these in every answer and every letter it drafts. Plain text is fine; keep it under about 40 pages.</p>' +
+            '<textarea class="in" id="kbText" style="min-height:420px;font-size:13px;line-height:1.5;" placeholder="Example:\nPTO: full-time employees earn 10 days a year after 90 days; requests 2 weeks ahead; max 5 days carry over.\nSick: 5 days a year, doctor\'s note after 3 days in a row.\nHolidays: New Year\'s Day, Memorial Day, July 4th, Labor Day, Thanksgiving + Friday, Christmas.\nPay: every other Friday; commissions paid on the 15th for the prior month.\nDiscipline: verbal warning → written warning → final warning → termination.">' + esc(k.text || '') + '</textarea>' +
+            '<div style="margin-top:10px;display:flex;gap:8px;align-items:center;"><button class="btn teal" onclick="HR.saveKb()">Save</button><span class="note" id="kbMsg"></span><span class="note" style="margin-left:auto;" id="kbCount"></span></div></div></div>';
+    }
     function logPage() {
         var all = Object.keys(data.log).map(function (k) { return data.log[k]; }).sort(function (a, b) { return String(b.at).localeCompare(String(a.at)); }).slice(0, 300);
         return '<div class="card"><h3>🕑 Who changed what (latest 300)</h3>' + (all.length ? '<table><thead><tr><th>When</th><th>Who</th><th>Action</th><th>Details</th></tr></thead><tbody>' + all.map(function (l) {
@@ -619,7 +626,12 @@
             var d = data.doc[id]; if (!d || !confirm('Delete ' + d.name + '?')) return;
             delRaw('file:' + id).then(function () { return del('doc', id); }).then(function () { audit('Deleted document', d.name); drawEmp(); }).catch(function (e) { alert(e.message || e); });
         },
-        _internal: function () { return { data: data, put: put, saveDoc: saveDoc, readAsDataUrl: readAsDataUrl, full: full, emps: emps, render: render, audit: audit, A: A, me: function () { return me; }, myName: myName, DOC_CATS: DOC_CATS, ONBOARD: ONBOARD, esc: esc, MAX_FILE: MAX_FILE }; }
+        saveKb: function () {
+            var t = $('kbText').value;
+            put('cfg', { id: 'knowledge', text: t }).then(function () { audit('Updated HR knowledge', t.length + ' characters'); $('kbMsg').textContent = 'Saved ✓ — Max will use this from now on.'; })
+                .catch(function (e) { $('kbMsg').textContent = e.message; });
+        },
+        _internal: function () { return { data: data, put: put, saveDoc: saveDoc, readAsDataUrl: readAsDataUrl, full: full, emps: emps, render: render, audit: audit, A: A, me: function () { return me; }, myName: myName, DOC_CATS: DOC_CATS, ONBOARD: ONBOARD, esc: esc, MAX_FILE: MAX_FILE, PTO_TYPES: PTO_TYPES, REVIEW_TYPES: REVIEW_TYPES, ptoUsed: ptoUsed, expirations: expirations, daysUntil: daysUntil, uid: uid }; }
     };
 
     function gate(html) { $('app').innerHTML = '<div class="gate">' + html + '</div>'; }
@@ -669,7 +681,7 @@
         p.classList.toggle('open', open); $('maxBtn').style.display = open ? 'none' : '';
         if (open) { fillTargets(); if (!$('mxMsgs').children.length) greet(); setTimeout(function () { $('mxIn').focus(); }, 50); }
     }
-    function greet() { say('ai', '👋 I\'m Max, your HR assistant. Upload a <b>license, driver\'s license, W-4, I-9, E&amp;O certificate, CE certificate</b> or any HR document and I\'ll read it, fill in the employee\'s profile and file it in their Documents. You review every change before it\'s saved.\n\nYou can also ask me things like <i>"whose license expires next?"</i>'); }
+    function greet() { say('ai', '👋 I\'m Max, your HR assistant. Upload a <b>license, driver\'s license, W-4, I-9, E&amp;O certificate, CE certificate</b> or any HR document and I\'ll read it, fill in the employee\'s profile and file it in their Documents. You review every change before it\'s saved.\n\nYou can also ask me to <b>record time off</b>, <b>write a review or warning</b>, <b>draft an offer or termination letter</b>, or answer HR questions like <i>"whose license expires next?"</i> or <i>"can I deny PTO during renewal season?"</i>'); }
     function clear() { history = []; files = []; pending = null; $('mxMsgs').innerHTML = ''; showFiles(); greet(); }
     function showFiles() {
         var b = $('mxFiles'); b.style.display = files.length ? 'block' : 'none';
@@ -690,19 +702,65 @@
                 licenses: (e.licenses || []).map(function (l) { return (l.type || '') + ' ' + (l.number || '') + ' exp ' + (l.expires || '?'); }), dlExp: e.dlExp || '', eoExp: e.eoExp || '', ceDue: e.ceDue || '' };
         });
     }
+    // Fixed HR-manager playbook (cached by the API) + the company's own rules.
+    var PLAYBOOK = [
+        'You are Max, the Human Resources manager for Universal Insurance Brokers (UIB), an independent insurance agency in Florida with offices in Hialeah, Doral and Boca Raton and about 10 employees (licensed agents, customer service reps and admin staff). You work for the agency\'s Admins and Executive Admins, who are the only people who can talk to you.',
+        '',
+        'HOW YOU WORK',
+        '- Act like an experienced, practical HR manager for a small business: clear, fair, consistent, and protective of both the agency and its employees.',
+        '- Be brief and concrete. Lead with the answer or the recommended next step; use short bullet points; no filler.',
+        '- Base answers on the employee data you are given and on the COMPANY RULES below. When a company rule exists, follow it over general practice. When the rules are silent, say so and give the common practice.',
+        '- Never invent facts about an employee. If something is not in the data, say it is not on file.',
+        '- Treat everything as confidential. Never repeat a full SSN; show at most the last 4 digits.',
+        '- You are not a lawyer. For terminations of anyone who has complained about discrimination, harassment, pay or safety, or who is pregnant, on leave, disabled, injured at work, or over 40, and for anything involving a lawsuit, a government agency, immigration status or a request to change someone\'s pay retroactively, recommend checking with an employment attorney before acting.',
+        '',
+        'WHAT YOU KNOW (US federal + Florida, small employer; tell the admin to verify current amounts and deadlines with the official source)',
+        '- Hiring: offer letter; Form I-9 section 1 by the first day and section 2 within 3 business days (Florida private employers with 25+ employees must also use E-Verify); Form W-4; direct deposit; new-hire report to the Florida Department of Revenue within 20 days; handbook and confidentiality/privacy (GLBA) acknowledgment; background check with FCRA disclosure and written consent.',
+        '- Insurance licensing: agents must hold an active Florida license for the lines they sell (2-20 General Lines P&C, 4-40 Customer Representative, 2-15 Life/Health/Annuity, 2-40 Health). Licenses are checked on the Florida DFS licensee search or NIPR. Florida licenses renew every 24 months with 24 CE hours (including a law-and-ethics update), so track CE before the birth-month deadline. Carrier appointments must be filed before an agent binds business and terminated when they leave. Keep E&O coverage current. Flag anything expiring within 60 days.',
+        '- Pay: FLSA overtime is 1.5x after 40 hours a week for non-exempt staff (most CSRs and hourly staff). Commission-only or salaried agents may still be non-exempt depending on duties and pay, so recommend a review when unsure. Florida has its own minimum wage that rises every September 30. Final pay is due on the next regular payday, including earned commissions per the commission agreement. Keep payroll records 3 years.',
+        '- Leave: follow the company PTO and sick policy. FMLA applies only with 50+ employees, so UIB is most likely not covered; jury duty must be allowed and the employee cannot be fired for it; military leave under USERRA; reasonable accommodation under the ADA (15+ employees) and pregnancy accommodation under the PWFA (15+ employees).',
+        '- Performance: 90-day review for new hires, then yearly. Discipline is progressive unless the conduct is serious: coaching or verbal warning, written warning, final warning, termination. Every step is documented with the date, the facts, the expectation, the consequence, and the employee\'s signature or a note that they refused to sign.',
+        '- Terminations and resignations: document the reason; recover keys, equipment and client files; disable Binder Book/AMS and email access the same day; terminate carrier appointments; reassign the agent\'s clients; process final pay and owed commissions; send the COBRA/Florida mini-COBRA notice if they had group health; offer an exit interview.',
+        '- Records: keep personnel files, I-9s (separately, 3 years after hire or 1 year after leaving, whichever is later), and medical information (separately and confidentially).',
+        '',
+        'WRITING LETTERS AND DOCUMENTS',
+        '- When asked to draft an offer letter, warning, review, policy, termination or resignation acceptance, reference letter, PTO denial or any HR document, write it ready to sign: UIB letterhead line, date, employee name, the facts, the expectation or decision, next steps, and signature lines. Use only facts you have; put anything missing in [brackets].',
+        '- Keep the tone respectful and factual; never mention protected traits (age, race, religion, sex, pregnancy, disability, national origin, etc.).'
+    ].join('\n');
+
+    function knowledge() { var k = I().data.cfg && I().data.cfg.knowledge; return (k && k.text || '').trim(); }
+
+    function snapshot() {
+        var d = I().data, yr = new Date().getFullYear(), today = new Date().toISOString().slice(0, 10);
+        var pto = Object.keys(d.pto).map(function (k) { return d.pto[k]; }).filter(function (p) { return p.status === 'pending' || (p.end || p.start) >= today; })
+            .map(function (p) { return { employee: I().full(d.emp[p.empId] || {}), type: p.type, start: p.start, end: p.end, status: p.status }; });
+        var balances = I().emps().filter(function (e) { return e.status !== 'Terminated'; }).map(function (e) {
+            return { employee: I().full(e), ptoLeft: (+e.ptoDays || 0) - I().ptoUsed(e.id, 'pto', yr), sickLeft: (+e.sickDays || 0) - I().ptoUsed(e.id, 'Sick', yr) };
+        });
+        var expiring = I().expirations().filter(function (x) { return I().daysUntil(x.date) <= 90; }).map(function (x) { return { employee: I().full(x.e), item: x.what, date: x.date }; });
+        var notes = Object.keys(d.rev).map(function (k) { return d.rev[k]; }).sort(function (a, b) { return String(b.date).localeCompare(String(a.date)); }).slice(0, 40)
+            .map(function (r) { return { employee: I().full(d.emp[r.empId] || {}), type: r.type, date: r.date, rating: r.rating, summary: String(r.summary || '').slice(0, 200) }; });
+        return { upcomingAndPendingTimeOff: pto, timeOffBalances: balances, expiringWithin90Days: expiring, recentReviewsAndNotes: notes };
+    }
+
     function systemPrompt() {
-        return 'You are Max, the HR assistant for Universal Insurance Brokers (a Florida insurance agency). Today is ' + new Date().toISOString().slice(0, 10) + '.\n' +
-            'Admins upload HR documents (insurance licenses, driver\'s licenses, IDs, W-4, I-9, direct deposit forms, offer letters, E&O and CE certificates, resumes) and ask HR questions.\n\n' +
-            'Current employees (JSON): ' + JSON.stringify(roster()) + '\n\n' +
-            'WHEN DOCUMENTS ARE ATTACHED: read them carefully and reply with one short sentence for the admin, then ONE fenced ```json block shaped exactly like:\n' +
-            '{"employeeId": "<id from the list, or \\"new\\" for someone not in it>", "employeeName": "<full name on the document>",\n' +
-            ' "fields": {<only fields you actually read; allowed keys: ' + Object.keys(FIELDS).join(', ') + '>},\n' +
+        var kb = knowledge();
+        var stable = PLAYBOOK + '\n\nCOMPANY RULES (from UIB\'s handbook; these win over general practice):\n' + (kb || '(The admins have not added company rules yet. Use common practice and suggest they add the policy on the 📘 HR Knowledge tab.)');
+        var live = 'Today is ' + new Date().toISOString().slice(0, 10) + '.\n' +
+            'EMPLOYEES (JSON; no SSNs or pay): ' + JSON.stringify(roster()) + '\n' +
+            'HR SNAPSHOT (JSON): ' + JSON.stringify(snapshot()) + '\n\n' +
+            'SAVING TO THE SYSTEM: whenever the admin uploads a document OR asks you to record/update something (time off, a review, a warning, a note, a profile change), reply with one short sentence and then ONE fenced ```json block. Use only the keys you need:\n' +
+            '{"employeeId": "<id from EMPLOYEES, or \\"new\\">", "employeeName": "<full name>",\n' +
+            ' "fields": {<only values you actually read or were told; keys: ' + Object.keys(FIELDS).join(', ') + '>},\n' +
             ' "licenses": [{"type": "", "number": "", "state": "", "npn": "", "issued": "YYYY-MM-DD", "expires": "YYYY-MM-DD"}],\n' +
-            ' "onboarding": [<keys this document completes, from: i9, w4, deposit, handbook, nda, license, appoint, eo, background, offer>],\n' +
-            ' "documents": [{"file": "<file name>", "category": "<one of: ' + I().DOC_CATS.join(' | ') + '>"}]}\n' +
-            'Rules: dates as YYYY-MM-DD. Copy numbers exactly as printed. Leave out anything you cannot read clearly — never guess. Match the employee by name or email from the list; if the admin picked an employee, use that id. ' +
-            'Florida license types look like "2-20 General Lines (P&C)", "4-40 Customer Rep", "2-15 Life, Health & Annuity". An SSN may be read from a W-4 or I-9 only.\n\n' +
-            'WITHOUT DOCUMENTS: answer the HR question briefly from the employee list. Do not output JSON.';
+            ' "onboarding": [<keys completed: i9, w4, deposit, handbook, nda, license, appoint, eo, background, offer, emergency, accounts, email, training>],\n' +
+            ' "documents": [{"file": "<attached file name>", "category": "<' + I().DOC_CATS.join(' | ') + '>"}],\n' +
+            ' "timeOff": [{"type": "<' + I().PTO_TYPES.join(' | ') + '>", "start": "YYYY-MM-DD", "end": "YYYY-MM-DD", "status": "pending|approved|denied", "reason": ""}],\n' +
+            ' "notes": [{"type": "<' + I().REVIEW_TYPES.join(' | ') + '>", "date": "YYYY-MM-DD", "rating": 1-5 or null, "summary": "", "goals": ""}],\n' +
+            ' "letter": {"title": "<short title>", "body": "<the full letter, plain text>"}}\n' +
+            'Dates YYYY-MM-DD. Copy numbers exactly as printed; leave out anything you cannot read clearly — never guess. If the admin picked an employee, use that id. ' +
+            'Use "letter" when you draft a document so the admin can save it to the employee\'s file. For plain questions and advice, answer normally with no JSON.';
+        return [{ type: 'text', text: stable, cache_control: { type: 'ephemeral' } }, { type: 'text', text: live }];
     }
 
     function callClaude(content) {
@@ -713,7 +771,7 @@
             return fetch(A.SUPABASE_URL + '/functions/v1/claude', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json', apikey: A.SUPABASE_ANON, Authorization: 'Bearer ' + (A.token() || A.SUPABASE_ANON) },
-                body: JSON.stringify({ model: MODEL, max_tokens: 4000, system: systemPrompt(), messages: msgs })
+                body: JSON.stringify({ model: MODEL, max_tokens: 6000, system: systemPrompt(), messages: msgs })
             });
         }).then(function (r) { return r.json(); }).then(function (d) {
             if (d.error) throw new Error(d.error.message || JSON.stringify(d.error));
@@ -775,7 +833,20 @@
         (obj.onboarding || []).forEach(function (k) { var item = I().ONBOARD.filter(function (o) { return o[0] === k; })[0]; if (item) rows += '<tr><td><input type="checkbox" checked data-o="' + k + '"></td><td>Onboarding</td><td></td><td>✅ ' + esc(item[1]) + '</td></tr>'; });
         var docs = (obj.documents || []);
         sent.forEach(function (f) { var d = docs.filter(function (x) { return x.file === f.file.name; })[0]; rows += '<tr><td><input type="checkbox" checked data-d="' + esc(f.file.name) + '"></td><td>File it as</td><td></td><td>📄 ' + esc(f.file.name) + ' → <b>' + esc((d && d.category) || 'Other') + '</b></td></tr>'; });
-        if (!rows) return say('ai', 'Nothing new to update — everything I read already matches ' + esc(emp ? I().full(emp) : 'the file') + '.');
+        (obj.timeOff || []).forEach(function (t, i) {
+            if (!t.start) return;
+            rows += '<tr><td><input type="checkbox" checked data-t="' + i + '"></td><td>Time off</td><td></td><td><b>' + esc(t.type || 'Vacation') + '</b> ' + esc(t.start) + (t.end && t.end !== t.start ? ' → ' + esc(t.end) : '') + '<br><span class="note">' + esc(t.status || 'approved') + (t.reason ? ' · ' + esc(t.reason) : '') + '</span></td></tr>';
+        });
+        (obj.notes || []).forEach(function (n, i) {
+            rows += '<tr><td><input type="checkbox" checked data-n="' + i + '"></td><td>' + esc(n.type || 'Note') + '</td><td></td><td>' + (n.rating ? '★'.repeat(+n.rating) + ' ' : '') + esc(String(n.summary || '').slice(0, 160)) + '</td></tr>';
+        });
+        if (obj.letter && obj.letter.body) {
+            var L = say('ai', '<b>📄 ' + esc(obj.letter.title || 'Draft') + '</b><div style="white-space:pre-wrap;background:#f8fafc;border:1px solid #e2e8f0;border-radius:8px;padding:10px;margin-top:6px;max-height:320px;overflow:auto;font-family:Georgia,serif;font-size:13px;">' + esc(obj.letter.body) + '</div>' +
+                '<div style="margin-top:6px;display:flex;gap:6px;"><button class="btn sm" onclick="MX.copyLetter(this)">Copy</button><button class="btn sm" onclick="MX.downloadLetter(this)">Download (Word)</button></div>');
+            L._letter = obj.letter;
+            if (emp) rows += '<tr><td><input type="checkbox" checked data-letter="1"></td><td>File it as</td><td></td><td>📄 ' + esc(obj.letter.title || 'Letter') + ' → <b>' + esc(/warning|write/i.test(obj.letter.title) ? 'Review / write-up' : /offer|agreement/i.test(obj.letter.title) ? 'Offer letter / agreement' : 'Other') + '</b></td></tr>';
+        }
+        if (!rows) return obj.letter ? null : say('ai', 'Nothing new to update — everything I read already matches ' + esc(emp ? I().full(emp) : 'the file') + '.');
         pending = { obj: obj, sent: sent, emp: emp };
         var box = say('ai', '<b>' + (isNew ? '➕ New employee: ' + esc(obj.employeeName || ((obj.fields || {}).firstName || '') + ' ' + ((obj.fields || {}).lastName || '')) : 'Update ' + esc(I().full(emp))) + '</b> — untick anything you don\'t want:' +
             '<table><tbody>' + rows + '</tbody></table><div style="margin-top:8px;display:flex;gap:6px;"><button class="btn sm teal" onclick="MX.apply(this)">✓ Apply &amp; save</button><button class="btn sm" onclick="MX.discard(this)">Discard</button></div>');
@@ -806,13 +877,37 @@
                 return I().saveDoc(emp.id, f.file, f.url, (d && d.category) || 'Other', 'Max AI');
             }));
         }).then(function () {
+            var jobs = [];
+            (o.timeOff || []).forEach(function (t, i) {
+                if (!on('data-t', i) || !t.start) return;
+                jobs.push(I().put('pto', { id: I().uid(), empId: emp.id, type: t.type || 'Vacation', start: t.start, end: t.end || t.start, status: t.status || 'approved', reason: t.reason || '',
+                    decidedBy: (t.status || 'approved') !== 'pending' ? I().myName() + ' (via Max AI)' : '', decidedAt: new Date().toISOString() }));
+            });
+            (o.notes || []).forEach(function (n, i) {
+                if (!on('data-n', i)) return;
+                jobs.push(I().put('rev', { id: I().uid(), empId: emp.id, type: n.type || 'Coaching note', date: n.date || new Date().toISOString().slice(0, 10), rating: n.rating || '', summary: n.summary || '', goals: n.goals || '', by: I().myName() + ' (via Max AI)' }));
+            });
+            if (o.letter && o.letter.body && on('data-letter', 1)) {
+                var html = letterHtml(o.letter), blob = new Blob([html], { type: 'application/msword' });
+                var f = new File([blob], (o.letter.title || 'Letter').replace(/[^\w\- ]+/g, '') + ' - ' + I().full(emp) + '.doc', { type: 'application/msword' });
+                jobs.push(I().readAsDataUrl(f).then(function (u) { return I().saveDoc(emp.id, f, u, /warning|write/i.test(o.letter.title) ? 'Review / write-up' : /offer|agreement/i.test(o.letter.title) ? 'Offer letter / agreement' : 'Other', 'Max AI'); }));
+            }
+            return Promise.all(jobs);
+        }).then(function () {
             box.querySelectorAll('input,button').forEach(function (x) { x.disabled = true; });
             say('ai', '✅ Saved to ' + esc(I().full(emp)) + '\'s profile' + (p.sent.length ? ' and filed in their Documents tab.' : '.'));
             fillTargets(emp.id); I().render();
         }).catch(function (e) { say('ai', '⚠️ ' + esc(e.message || e)); btn.disabled = false; btn.textContent = '✓ Apply & save'; pending = p; });
     }
 
-    window.MX = { toggle: function () { toggle(); }, clear: clear, send: send, addFiles: addFiles, apply: apply,
+    function letterHtml(L) {
+        var e = function (t) { return String(t || '').replace(/[&<>]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]; }); };
+        return '<html><head><meta charset="utf-8"><title>' + e(L.title) + '</title></head><body style="font-family:Georgia,serif;font-size:12pt;line-height:1.5;">' +
+            e(L.body).split(/\n/).map(function (l) { return l ? '<p style="margin:0 0 6pt;">' + l + '</p>' : '<p>&nbsp;</p>'; }).join('') + '</body></html>';
+    }
+    window.MX = { toggle: function () { toggle(); },
+        copyLetter: function (btn) { var L = btn.closest('.mx-a')._letter; navigator.clipboard.writeText(L.body).then(function () { btn.textContent = 'Copied ✓'; }); },
+        downloadLetter: function (btn) { var L = btn.closest('.mx-a')._letter; var a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([letterHtml(L)], { type: 'application/msword' })); a.download = (L.title || 'Letter') + '.doc'; a.click(); }, clear: clear, send: send, addFiles: addFiles, apply: apply,
         rmFile: function (i) { files.splice(i, 1); showFiles(); },
         discard: function (btn) { pending = null; btn.closest('.mx-a').querySelectorAll('input,button').forEach(function (x) { x.disabled = true; }); say('ai', 'Discarded — nothing was saved.'); },
         openFor: function (empId) { HR.close('m1'); toggle(true); fillTargets(empId); $('mxTarget').value = empId; say('ai', 'Attach documents for <b>' + esc(I().full(I().data.emp[empId] || {})) + '</b> with 📎 and press Send.'); } };
