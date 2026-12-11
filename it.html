@@ -129,10 +129,11 @@
         var t = A().token(); h.Authorization = 'Bearer ' + (t || A().SUPABASE_ANON);
         return h;
     }
+    function fresh() { return Promise.resolve(A().ensureFresh ? A().ensureFresh() : null).catch(function () {}); }
     function readCloud() {
-        return fetch(rest() + '?select=value&key=eq.' + KEY, { headers: headers() })
+        return fresh().then(function () { return fetch(rest() + '?select=value&key=eq.' + KEY, { headers: headers() })
             .then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
-            .then(function (rows) { var v = rows.length ? rows[0].value : null; return (v && typeof v === 'object' && !Array.isArray(v)) ? v : {}; });
+            .then(function (rows) { var v = rows.length ? rows[0].value : null; return (v && typeof v === 'object' && !Array.isArray(v)) ? v : {}; }); });
     }
     // Merge per ticket: the newer updatedAt wins, so two people saving at once never wipe each other.
     function merge(a, b) {
