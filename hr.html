@@ -73,6 +73,23 @@
         .gate { max-width:460px; margin:80px auto; background:#fff; border:1px solid var(--line); border-radius:16px; padding:28px; text-align:center; }
         .note { font-size:12px; color:var(--muted); }
         .mask { font-family:monospace; letter-spacing:1px; }
+        #maxBtn { position:fixed; right:22px; bottom:22px; z-index:40; background:linear-gradient(135deg,#0f172a,#334155); color:#fff; border:none; border-radius:999px; padding:12px 18px; font-weight:800; font-size:14px; box-shadow:0 10px 26px rgba(15,23,42,.35); cursor:pointer; }
+        #maxPanel { position:fixed; right:22px; bottom:22px; width:440px; max-width:calc(100vw - 24px); height:640px; max-height:calc(100vh - 40px); z-index:60; display:none; flex-direction:column; background:#fff; border:1px solid #cbd5e1; border-radius:16px; box-shadow:0 12px 40px rgba(15,23,42,.25); overflow:hidden; }
+        #maxPanel.open { display:flex; }
+        .mx-head { background:linear-gradient(135deg,#0f172a,#334155); color:#fff; padding:12px 14px; display:flex; align-items:center; gap:8px; }
+        .mx-head b { flex:1; font-size:15px; } .mx-head small { display:block; font-weight:500; font-size:11px; opacity:.75; }
+        .mx-head button { background:rgba(255,255,255,.15); color:#fff; border:1px solid rgba(255,255,255,.3); border-radius:8px; padding:4px 9px; cursor:pointer; font-size:12px; }
+        #mxMsgs { flex:1; overflow:auto; background:#f8fafc; padding:12px; display:flex; flex-direction:column; gap:10px; font-size:13px; }
+        .mx-u { align-self:flex-end; background:#0f172a; color:#fff; border-radius:12px 12px 2px 12px; padding:9px 12px; max-width:85%; white-space:pre-wrap; }
+        .mx-a { align-self:flex-start; background:#fff; border:1px solid #e2e8f0; border-radius:12px 12px 12px 2px; padding:9px 12px; max-width:92%; white-space:pre-wrap; }
+        .mx-a table { font-size:12px; margin-top:6px; } .mx-a td, .mx-a th { padding:4px 6px; }
+        .mx-files { padding:6px 12px; font-size:12px; background:#f1f5f9; border-top:1px solid #e2e8f0; display:none; }
+        .mx-bar { display:flex; gap:8px; padding:10px; border-top:1px solid #e2e8f0; align-items:flex-end; }
+        .mx-bar textarea { flex:1; resize:none; border:1.5px solid #cbd5e1; border-radius:10px; padding:8px 10px; font:inherit; font-size:13px; max-height:120px; }
+        .mx-bar button { border-radius:10px; border:1px solid #cbd5e1; background:#fff; height:38px; min-width:38px; cursor:pointer; font-weight:700; }
+        .mx-bar .send { background:#0f172a; color:#fff; border:none; padding:0 14px; }
+        .mx-tgt { padding:6px 12px; border-bottom:1px solid #e2e8f0; font-size:12px; display:flex; gap:6px; align-items:center; }
+        .mx-tgt select { flex:1; padding:5px; border:1px solid #cbd5e1; border-radius:7px; font:inherit; font-size:12px; }
         @media (max-width:760px) { .two { grid-template-columns:1fr; } .fg { grid-template-columns:1fr; } .fg .w2, .fg .w3 { grid-column:span 1; } .hide-sm { display:none; } }
     </style>
 </head>
@@ -84,6 +101,20 @@
 </header>
 <nav id="nav" style="display:none;"></nav>
 <main id="app"><div class="gate">Loading…</div></main>
+
+<button id="maxBtn" style="display:none;" onclick="MX.toggle()">🤖 Max AI · HR</button>
+<div id="maxPanel">
+    <div class="mx-head"><b>🤖 Max AI <small>Human Resources assistant · Claude Haiku</small></b><button onclick="MX.clear()">New chat</button><button onclick="MX.toggle()">✕</button></div>
+    <div class="mx-tgt">Employee: <select id="mxTarget"></select></div>
+    <div id="mxMsgs"></div>
+    <div class="mx-files" id="mxFiles"></div>
+    <div class="mx-bar">
+        <button title="Attach documents (PDF or pictures)" onclick="document.getElementById('mxFileIn').click()">📎</button>
+        <input type="file" id="mxFileIn" multiple accept="application/pdf,image/*" style="display:none;" onchange="MX.addFiles(this.files);this.value='';">
+        <textarea id="mxIn" rows="1" placeholder="Upload a license, W-4, ID… or ask a question" onkeydown="if(event.key==='Enter'&&!event.shiftKey){event.preventDefault();MX.send();}"></textarea>
+        <button class="send" id="mxSend" onclick="MX.send()">Send</button>
+    </div>
+</div>
 
 <div class="modal" id="m1"><div class="mbox" id="m1box"><div class="mhead"><h2 id="m1t"></h2><button onclick="HR.close('m1')">×</button></div><div id="m1tabs"></div><div class="mbody" id="m1b"></div><div class="mfoot" id="m1f"></div></div></div>
 <div class="modal" id="m2"><div class="mbox sm"><div class="mhead"><h2 id="m2t"></h2><button onclick="HR.close('m2')">×</button></div><div class="mbody" id="m2b"></div><div class="mfoot" id="m2f"></div></div></div>
@@ -118,7 +149,7 @@
         ['paycheck', 'Final paycheck processed (incl. owed commissions)'], ['cobra', 'Benefits / COBRA notice sent'], ['exit', 'Exit interview']
     ];
 
-    var data = { emp: {}, pto: {}, rev: {}, log: {} };
+    var data = { emp: {}, pto: {}, rev: {}, log: {}, doc: {} };
     var tab = 'dash', me = null, exec = false, empTab = 'profile', editing = null, ready = false;
 
     // ── Storage: the admin-only hr_store table ─────────────────────────
@@ -138,14 +169,14 @@
     }
     var lastErr = '';
     function load() {
-        return call(rest() + '?select=key,value').then(function (r) {
+        return call(rest() + '?select=key,value&key=not.like.file:*').then(function (r) {
             if (!r.ok) r.clone().text().then(function (t) { lastErr = 'HTTP ' + r.status + ' ' + t.slice(0, 200); });
             if (r.status === 404 || r.status === 400) throw { setup: true };
             if (r.status === 401 || r.status === 403) throw { denied: true };
             if (!r.ok) throw new Error('HTTP ' + r.status);
             return r.json();
         }).then(function (rows) {
-            data = { emp: {}, pto: {}, rev: {}, log: {} };
+            data = { emp: {}, pto: {}, rev: {}, log: {}, doc: {} };
             rows.forEach(function (row) { var p = row.key.split(':'); if (data[p[0]]) data[p[0]][p.slice(1).join(':')] = row.value; });
         });
     }
@@ -155,6 +186,16 @@
             body: JSON.stringify([{ key: kind + ':' + obj.id, value: obj, updated_at: obj.updatedAt, updated_by: me.email }]) })
             .then(function (r) { if (!r.ok) throw new Error('Could not save (HTTP ' + r.status + ')'); data[kind][obj.id] = obj; });
     }
+    function putFile(id, dataUrl) {
+        return call(rest(), { method: 'POST', extra: { Prefer: 'resolution=merge-duplicates' },
+            body: JSON.stringify([{ key: 'file:' + id, value: { id: id, data: dataUrl }, updated_at: new Date().toISOString(), updated_by: me.email }]) })
+            .then(function (r) { if (!r.ok) throw new Error('Could not upload the file (HTTP ' + r.status + ')'); });
+    }
+    function getFile(id) {
+        return call(rest() + '?select=value&key=eq.' + encodeURIComponent('file:' + id)).then(function (r) { return r.json(); })
+            .then(function (rows) { return rows[0] && rows[0].value && rows[0].value.data; });
+    }
+    function delRaw(key) { return call(rest() + '?key=eq.' + encodeURIComponent(key), { method: 'DELETE' }); }
     function del(kind, id) {
         return call(rest() + '?key=eq.' + encodeURIComponent(kind + ':' + id), { method: 'DELETE' })
             .then(function (r) { if (!r.ok) throw new Error('Could not delete (HTTP ' + r.status + ')'); delete data[kind][id]; });
@@ -359,7 +400,7 @@
             : '<input class="in" id="f_' + id + '" type="' + (type || 'text') + '" value="' + esc(v) + '"' + (type === 'number' ? ' step="any"' : '') + '>';
         return '<div class="' + (cls || '') + '"><label for="f_' + id + '">' + label + '</label>' + input + '</div>';
     }
-    var EMP_TABS = [['profile', 'Personal'], ['job', 'Job & Pay'], ['lic', 'Licensing'], ['onb', 'Onboarding'], ['off', 'Offboarding'], ['hist', 'History']];
+    var EMP_TABS = [['profile', 'Personal'], ['job', 'Job & Pay'], ['lic', 'Licensing'], ['onb', 'Onboarding'], ['off', 'Offboarding'], ['hist', 'History'], ['docs', '📄 Documents']];
     function editEmp(id, t) {
         editing = id ? JSON.parse(JSON.stringify(data.emp[id])) : { id: uid(), status: 'Active', hireDate: today(), licenses: [], onboarding: {}, offboarding: {}, ptoDays: 10, sickDays: 5, ceHoursReq: 24 };
         empTab = t || 'profile'; drawEmp(); $('m1').classList.add('open');
@@ -420,6 +461,18 @@
                 '<h4 class="sec">Time off</h4>' + (pto.length ? pto.map(function (p) { return '<div class="chk"><span class="sp">' + esc(p.type) + ' · ' + dfmt(p.start) + (p.end && p.end !== p.start ? ' → ' + dfmt(p.end) : '') + '</span><small>' + esc(p.status) + '</small></div>'; }).join('') : '<p class="note">None.</p>') +
                 '<h4 class="sec">Reviews &amp; notes</h4>' + (rev.length ? rev.map(function (r) { return '<div class="chk"><span class="sp">' + esc(r.type) + ' · ' + dfmt(r.date) + '</span><button class="btn sm" onclick="HR.editRev(\'' + r.id + '\')">Open</button></div>'; }).join('') : '<p class="note">None.</p>') +
                 (isNew ? '' : '<div style="margin-top:12px;"><button class="btn sm" onclick="HR.editPto(null,\'' + e.id + '\')">＋ Record time off</button> <button class="btn sm" onclick="HR.editRev(null,\'' + e.id + '\')">＋ Add review / note</button></div>');
+        }
+        if (empTab === 'docs') {
+            var docs = docsFor(e.id);
+            b = isNew ? '<p class="note">Save the employee first, then add documents.</p>' :
+                '<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:10px;"><select class="in" id="docCat" style="max-width:220px;">' + DOC_CATS.map(function (c) { return '<option>' + c + '</option>'; }).join('') + '</select>' +
+                '<button class="btn teal" onclick="document.getElementById(\'docIn\').click()">⬆ Upload file</button><input type="file" id="docIn" multiple style="display:none;" onchange="HR.uploadDocs(this.files)">' +
+                '<button class="btn" onclick="MX.openFor(\'' + e.id + '\')">🤖 Read with Max AI</button></div>' +
+                (docs.length ? '<table><thead><tr><th>Document</th><th>Type</th><th>Added</th><th></th></tr></thead><tbody>' + docs.map(function (d) {
+                    return '<tr><td><b>' + esc(d.name) + '</b><div class="note">' + Math.max(1, Math.round((d.size || 0) / 1024)) + ' KB' + (d.via ? ' · ' + esc(d.via) : '') + '</div></td><td><span class="pill b">' + esc(d.category) + '</span></td><td class="note">' + dfmt(String(d.uploadedAt).slice(0, 10)) + '<br>' + esc(d.by || '') + '</td>' +
+                        '<td style="white-space:nowrap;"><button class="btn sm" onclick="HR.openDoc(\'' + d.id + '\')">Open</button> <button class="btn sm" onclick="HR.delDoc(\'' + d.id + '\')">Delete</button></td></tr>';
+                }).join('') + '</tbody></table>' : '<div class="empty">No documents yet. Upload a license, ID, W-4, I-9, signed agreement…</div>') +
+                '<p class="note" style="margin-top:10px;">Files are stored in the locked HR database (admins only), up to 8 MB each.</p>';
         }
         $('m1b').innerHTML = b;
         $('m1f').innerHTML = (isNew ? '' : '<button class="btn red" style="margin-right:auto;" onclick="HR.deleteEmp()">Delete</button>') +
@@ -523,6 +576,18 @@
         audit('Downloaded report', kind);
     }
 
+    var DOC_CATS = ['Insurance license', "Driver's license / ID", 'W-4', 'I-9', 'Direct deposit', 'Offer letter / agreement', 'Handbook acknowledgment', 'E&O certificate', 'CE certificate', 'Background check', 'Review / write-up', 'Other'];
+    var MAX_FILE = 8 * 1024 * 1024;
+    function docsFor(empId) { return Object.keys(data.doc).map(function (k) { return data.doc[k]; }).filter(function (d) { return d.empId === empId; }).sort(function (a, b) { return String(b.uploadedAt).localeCompare(String(a.uploadedAt)); }); }
+    function readAsDataUrl(f) { return new Promise(function (res, rej) { var r = new FileReader(); r.onload = function () { res(r.result); }; r.onerror = rej; r.readAsDataURL(f); }); }
+    // Save one file to an employee's document folder.
+    function saveDoc(empId, file, dataUrl, category, via) {
+        if (file.size > MAX_FILE) return Promise.reject(new Error(file.name + ' is larger than 8 MB.'));
+        var id = uid();
+        return putFile(id, dataUrl).then(function () {
+            return put('doc', { id: id, empId: empId, name: file.name, type: file.type, size: file.size, category: category || 'Other', uploadedAt: new Date().toISOString(), by: myName(), via: via || '' });
+        }).then(function () { audit('Added document', full(data.emp[empId] || {}) + ' · ' + file.name); });
+    }
     function close(id) { $(id).classList.remove('open'); }
 
     window.HR = {
@@ -536,7 +601,25 @@
         delPto: function (id) { if (!confirm('Delete this time-off record?')) return; del('pto', id).then(function () { audit('Deleted time off', id); close('m2'); render(); }); },
         editRev: editRev, saveRev: saveRev,
         delRev: function (id) { if (!confirm('Delete this record?')) return; del('rev', id).then(function () { audit('Deleted review/note', id); close('m2'); render(); }); },
-        importAgents: importAgents, exportCsv: exportCsv
+        importAgents: importAgents, exportCsv: exportCsv,
+        uploadDocs: function (files) {
+            grab(); var cat = ($('docCat') || {}).value, id = editing.id;
+            Promise.all([].slice.call(files).map(function (f) { return readAsDataUrl(f).then(function (u) { return saveDoc(id, f, u, cat); }); }))
+                .then(function () { drawEmp(); }).catch(function (e) { alert(e.message || e); drawEmp(); });
+        },
+        openDoc: function (id) {
+            var d = data.doc[id]; var w = window.open('', '_blank');
+            getFile(id).then(function (u) {
+                if (!u) { if (w) w.close(); return alert('File not found.'); }
+                var blob = fetch(u).then(function (r) { return r.blob(); }).then(function (b) { var url = URL.createObjectURL(b); if (w) w.location = url; else location.href = url; });
+                audit('Opened document', (full(data.emp[d.empId] || {})) + ' · ' + d.name);
+            }).catch(function (e) { if (w) w.close(); alert(e.message || e); });
+        },
+        delDoc: function (id) {
+            var d = data.doc[id]; if (!d || !confirm('Delete ' + d.name + '?')) return;
+            delRaw('file:' + id).then(function () { return del('doc', id); }).then(function () { audit('Deleted document', d.name); drawEmp(); }).catch(function (e) { alert(e.message || e); });
+        },
+        _internal: function () { return { data: data, put: put, saveDoc: saveDoc, readAsDataUrl: readAsDataUrl, full: full, emps: emps, render: render, audit: audit, A: A, me: function () { return me; }, myName: myName, DOC_CATS: DOC_CATS, ONBOARD: ONBOARD, esc: esc, MAX_FILE: MAX_FILE }; }
     };
 
     function gate(html) { $('app').innerHTML = '<div class="gate">' + html + '</div>'; }
@@ -545,7 +628,7 @@
         me = A().user(); exec = !!(A().isExecutive && A().isExecutive());
         if (!(A().isAdmin && A().isAdmin())) return gate('<h2 style="margin-top:0;">🔒 Admins only</h2><p class="note">Human Resources is only available to Admin users. Ask an Executive Admin if you need something changed in your HR file.</p><a class="btn" href="./" style="text-decoration:none;display:inline-block;">Back to the Binder Book</a>');
         load().then(function () {
-            ready = true; $('nav').style.display = ''; $('addEmpBtn').style.display = ''; render();
+            ready = true; $('nav').style.display = ''; $('addEmpBtn').style.display = ''; $('maxBtn').style.display = ''; render();
         }).catch(function (err) {
             if (err && err.setup) return gate('<h2 style="margin-top:0;">One-time setup needed</h2><p class="note">The secure HR table hasn\'t been created in the database yet. Run <b>supabase/hr_store.sql</b> in Supabase → SQL Editor, then reload this page.</p>');
             if (err && err.denied) return gate('<h2 style="margin-top:0;">🔒 Access denied</h2><p class="note">The database refused your account. Only Admins and Executive Admins can open HR records. Try signing out of the Binder Book and back in.</p><p class="note" style="font-size:11px;">Signed in as ' + esc(me.email) + '</p>');
@@ -555,5 +638,193 @@
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot); else boot();
 })();
 </script>
+<script>
+// ── Max AI · HR assistant (Claude Haiku 5.5 — the low-cost model) ──────────
+// Reads uploaded HR documents (pictures or PDFs), proposes field updates for
+// one employee, and after the admin clicks Apply saves the fields and files
+// the documents in that employee's Documents tab. Nothing is saved without
+// the admin's review.
+(function () {
+    'use strict';
+    var MODEL = 'claude-haiku-5-5';
+    var I = function () { return HR._internal(); };
+    var $ = function (id) { return document.getElementById(id); };
+    var files = [], history = [], pending = null, busy = false;
+    var FIELDS = { firstName: 'First name', lastName: 'Last name', preferredName: 'Preferred name', email: 'Work email', personalEmail: 'Personal email', phone: 'Phone',
+        address: 'Home address', dob: 'Date of birth', ssn: 'SSN', gender: 'Gender', languages: 'Languages', emName: 'Emergency contact', emRel: 'Emergency relationship',
+        emPhone: 'Emergency phone', jobTitle: 'Job title', department: 'Department', location: 'Office', employmentType: 'Employment type', hireDate: 'Hire date',
+        payType: 'Pay type', payRate: 'Pay rate', commissionSplit: 'Commission split %', payFrequency: 'Paid', dlNumber: "Driver's license #", dlState: 'DL state',
+        dlExp: 'DL expires', eoCarrier: 'E&O carrier', eoPolicy: 'E&O policy #', eoExp: 'E&O expires', ceDue: 'CE deadline', ceHoursReq: 'CE hours required', ceHoursDone: 'CE hours done' };
+
+    function esc(s) { return I().esc(s); }
+    function say(role, html) { var d = document.createElement('div'); d.className = role === 'user' ? 'mx-u' : 'mx-a'; d.innerHTML = html; $('mxMsgs').appendChild(d); $('mxMsgs').scrollTop = 1e9; return d; }
+    function fillTargets(sel) {
+        var t = $('mxTarget'), cur = sel || t.value;
+        t.innerHTML = '<option value="">Let Max AI figure it out from the document</option><option value="__new">➕ New employee</option>' +
+            I().emps().map(function (e) { return '<option value="' + e.id + '"' + (e.id === cur ? ' selected' : '') + '>' + esc(I().full(e)) + '</option>'; }).join('');
+        if (cur) t.value = cur;
+    }
+    function toggle(force) {
+        var p = $('maxPanel'), open = force != null ? force : !p.classList.contains('open');
+        p.classList.toggle('open', open); $('maxBtn').style.display = open ? 'none' : '';
+        if (open) { fillTargets(); if (!$('mxMsgs').children.length) greet(); setTimeout(function () { $('mxIn').focus(); }, 50); }
+    }
+    function greet() { say('ai', '👋 I\'m Max, your HR assistant. Upload a <b>license, driver\'s license, W-4, I-9, E&amp;O certificate, CE certificate</b> or any HR document and I\'ll read it, fill in the employee\'s profile and file it in their Documents. You review every change before it\'s saved.\n\nYou can also ask me things like <i>"whose license expires next?"</i>'); }
+    function clear() { history = []; files = []; pending = null; $('mxMsgs').innerHTML = ''; showFiles(); greet(); }
+    function showFiles() {
+        var b = $('mxFiles'); b.style.display = files.length ? 'block' : 'none';
+        b.innerHTML = files.map(function (f, i) { return '📄 ' + esc(f.file.name) + ' <a href="#" onclick="MX.rmFile(' + i + ');return false;">✕</a>'; }).join(' &nbsp; ');
+    }
+    function addFiles(list) {
+        [].slice.call(list).forEach(function (f) {
+            if (f.size > I().MAX_FILE) return say('ai', '⚠️ ' + esc(f.name) + ' is larger than 8 MB — please send a smaller copy.');
+            if (!/^image\/|application\/pdf/.test(f.type)) return say('ai', '⚠️ ' + esc(f.name) + ': I can read PDFs and pictures only.');
+            I().readAsDataUrl(f).then(function (u) { files.push({ file: f, url: u }); showFiles(); });
+        });
+    }
+
+    // Short roster for context — never includes SSNs or pay.
+    function roster() {
+        return I().emps().map(function (e) {
+            return { id: e.id, name: I().full(e), email: e.email || '', title: e.jobTitle || '', status: e.status || 'Active', hireDate: e.hireDate || '',
+                licenses: (e.licenses || []).map(function (l) { return (l.type || '') + ' ' + (l.number || '') + ' exp ' + (l.expires || '?'); }), dlExp: e.dlExp || '', eoExp: e.eoExp || '', ceDue: e.ceDue || '' };
+        });
+    }
+    function systemPrompt() {
+        return 'You are Max, the HR assistant for Universal Insurance Brokers (a Florida insurance agency). Today is ' + new Date().toISOString().slice(0, 10) + '.\n' +
+            'Admins upload HR documents (insurance licenses, driver\'s licenses, IDs, W-4, I-9, direct deposit forms, offer letters, E&O and CE certificates, resumes) and ask HR questions.\n\n' +
+            'Current employees (JSON): ' + JSON.stringify(roster()) + '\n\n' +
+            'WHEN DOCUMENTS ARE ATTACHED: read them carefully and reply with one short sentence for the admin, then ONE fenced ```json block shaped exactly like:\n' +
+            '{"employeeId": "<id from the list, or \\"new\\" for someone not in it>", "employeeName": "<full name on the document>",\n' +
+            ' "fields": {<only fields you actually read; allowed keys: ' + Object.keys(FIELDS).join(', ') + '>},\n' +
+            ' "licenses": [{"type": "", "number": "", "state": "", "npn": "", "issued": "YYYY-MM-DD", "expires": "YYYY-MM-DD"}],\n' +
+            ' "onboarding": [<keys this document completes, from: i9, w4, deposit, handbook, nda, license, appoint, eo, background, offer>],\n' +
+            ' "documents": [{"file": "<file name>", "category": "<one of: ' + I().DOC_CATS.join(' | ') + '>"}]}\n' +
+            'Rules: dates as YYYY-MM-DD. Copy numbers exactly as printed. Leave out anything you cannot read clearly — never guess. Match the employee by name or email from the list; if the admin picked an employee, use that id. ' +
+            'Florida license types look like "2-20 General Lines (P&C)", "4-40 Customer Rep", "2-15 Life, Health & Annuity". An SSN may be read from a W-4 or I-9 only.\n\n' +
+            'WITHOUT DOCUMENTS: answer the HR question briefly from the employee list. Do not output JSON.';
+    }
+
+    function callClaude(content) {
+        var A = I().A();
+        history.push({ role: 'user', content: content });
+        var msgs = history.slice(-8);
+        return Promise.resolve(A.ensureFresh ? A.ensureFresh() : null).then(function () {
+            return fetch(A.SUPABASE_URL + '/functions/v1/claude', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json', apikey: A.SUPABASE_ANON, Authorization: 'Bearer ' + (A.token() || A.SUPABASE_ANON) },
+                body: JSON.stringify({ model: MODEL, max_tokens: 4000, system: systemPrompt(), messages: msgs })
+            });
+        }).then(function (r) { return r.json(); }).then(function (d) {
+            if (d.error) throw new Error(d.error.message || JSON.stringify(d.error));
+            var text = (d.content || []).filter(function (b) { return b.type === 'text'; }).map(function (b) { return b.text; }).join('\n').trim();
+            if (d.stop_reason === 'refusal') text = 'Sorry — I can\'t help with that document.';
+            history.push({ role: 'assistant', content: text || '(no answer)' });
+            // Keep the conversation light: drop file bytes from earlier turns.
+            history.forEach(function (m) { if (Array.isArray(m.content)) m.content = m.content.map(function (b) { return b.type === 'text' ? b : { type: 'text', text: '[document attached earlier]' }; }); });
+            return text;
+        });
+    }
+
+    function send() {
+        if (busy) return;
+        var text = $('mxIn').value.trim(); if (!text && !files.length) return;
+        var target = $('mxTarget').value, sent = files.slice(); files = []; showFiles(); $('mxIn').value = '';
+        say('user', esc(text || 'Read these documents') + (sent.length ? '\n📎 ' + sent.map(function (f) { return esc(f.file.name); }).join(', ') : ''));
+        var content = sent.map(function (f) {
+            var b64 = f.url.split(',')[1];
+            return f.file.type === 'application/pdf' ? { type: 'document', source: { type: 'base64', media_type: 'application/pdf', data: b64 } }
+                : { type: 'image', source: { type: 'base64', media_type: f.file.type, data: b64 } };
+        });
+        var note = (text || 'Read these documents and fill in the employee profile.') +
+            (sent.length ? '\nFiles: ' + sent.map(function (f) { return f.file.name; }).join(', ') : '') +
+            (target === '__new' ? '\nThe admin says this is a NEW employee.' : target ? '\nThe admin picked employee id ' + target + ' (' + I().full(I().data.emp[target] || {}) + ').' : '');
+        content.push({ type: 'text', text: note });
+        busy = true; $('mxSend').disabled = true;
+        var wait = say('ai', '⏳ ' + (sent.length ? 'Reading ' + sent.length + ' document' + (sent.length > 1 ? 's' : '') + '…' : 'Thinking…'));
+        callClaude(content).then(function (reply) {
+            wait.remove();
+            var m = reply.match(/```json\s*([\s\S]*?)```/);
+            var words = reply.replace(/```json[\s\S]*?```/, '').trim();
+            if (words) say('ai', esc(words));
+            if (m) {
+                var obj; try { obj = JSON.parse(m[1]); } catch (e) { return say('ai', '⚠️ I couldn\'t organize what I read. Please try again.'); }
+                if (target && target !== '__new') obj.employeeId = target;
+                if (target === '__new') obj.employeeId = 'new';
+                review(obj, sent);
+            }
+        }).catch(function (e) { wait.remove(); say('ai', '⚠️ ' + esc(e.message || e)); })
+          .then(function () { busy = false; $('mxSend').disabled = false; });
+    }
+
+    // Show exactly what would change, then wait for Apply.
+    function review(obj, sent) {
+        var emp = obj.employeeId && obj.employeeId !== 'new' ? I().data.emp[obj.employeeId] : null;
+        var isNew = !emp, rows = '';
+        Object.keys(obj.fields || {}).forEach(function (k) {
+            if (!FIELDS[k] || obj.fields[k] === '' || obj.fields[k] == null) { delete obj.fields[k]; return; }
+            var old = emp ? emp[k] : '', nv = obj.fields[k];
+            if (String(old || '') === String(nv)) { delete obj.fields[k]; return; }
+            var show = function (v) { return k === 'ssn' && v ? '•••-••-' + String(v).replace(/\D/g, '').slice(-4) : esc(v || '—'); };
+            rows += '<tr><td><input type="checkbox" checked data-f="' + k + '"></td><td>' + FIELDS[k] + '</td><td style="color:#94a3b8;text-decoration:line-through;">' + show(old) + '</td><td><b>' + show(nv) + '</b></td></tr>';
+        });
+        (obj.licenses || []).forEach(function (l, i) {
+            if (!l.number && !l.type) return;
+            rows += '<tr><td><input type="checkbox" checked data-l="' + i + '"></td><td>License</td><td></td><td><b>' + esc((l.type || '') + ' ' + (l.number || '')) + '</b><br><span class="note">' + esc(l.state || '') + (l.expires ? ' · expires ' + esc(l.expires) : '') + '</span></td></tr>';
+        });
+        (obj.onboarding || []).forEach(function (k) { var item = I().ONBOARD.filter(function (o) { return o[0] === k; })[0]; if (item) rows += '<tr><td><input type="checkbox" checked data-o="' + k + '"></td><td>Onboarding</td><td></td><td>✅ ' + esc(item[1]) + '</td></tr>'; });
+        var docs = (obj.documents || []);
+        sent.forEach(function (f) { var d = docs.filter(function (x) { return x.file === f.file.name; })[0]; rows += '<tr><td><input type="checkbox" checked data-d="' + esc(f.file.name) + '"></td><td>File it as</td><td></td><td>📄 ' + esc(f.file.name) + ' → <b>' + esc((d && d.category) || 'Other') + '</b></td></tr>'; });
+        if (!rows) return say('ai', 'Nothing new to update — everything I read already matches ' + esc(emp ? I().full(emp) : 'the file') + '.');
+        pending = { obj: obj, sent: sent, emp: emp };
+        var box = say('ai', '<b>' + (isNew ? '➕ New employee: ' + esc(obj.employeeName || ((obj.fields || {}).firstName || '') + ' ' + ((obj.fields || {}).lastName || '')) : 'Update ' + esc(I().full(emp))) + '</b> — untick anything you don\'t want:' +
+            '<table><tbody>' + rows + '</tbody></table><div style="margin-top:8px;display:flex;gap:6px;"><button class="btn sm teal" onclick="MX.apply(this)">✓ Apply &amp; save</button><button class="btn sm" onclick="MX.discard(this)">Discard</button></div>');
+        box.id = 'mxReview';
+    }
+
+    function apply(btn) {
+        if (!pending) return;
+        var box = btn.closest('.mx-a'), p = pending, o = p.obj; pending = null;
+        var on = function (attr, v) { var el = box.querySelector('[' + attr + '="' + v + '"]'); return el && el.checked; };
+        var emp = p.emp ? JSON.parse(JSON.stringify(p.emp)) : { id: Math.random().toString(36).slice(2, 10) + Date.now().toString(36), status: 'Active', licenses: [], onboarding: {}, offboarding: {}, ptoDays: 10, sickDays: 5, ceHoursReq: 24 };
+        if (!p.emp && o.employeeName && !(o.fields || {}).firstName) { var parts = o.employeeName.trim().split(/\s+/); o.fields = o.fields || {}; o.fields.firstName = parts[0]; o.fields.lastName = parts.slice(1).join(' '); }
+        Object.keys(o.fields || {}).forEach(function (k) { if (on('data-f', k) || (!p.emp && (k === 'firstName' || k === 'lastName'))) emp[k] = o.fields[k]; });
+        emp.licenses = emp.licenses || [];
+        (o.licenses || []).forEach(function (l, i) {
+            if (!on('data-l', i)) return;
+            var same = emp.licenses.filter(function (x) { return x.number && l.number && x.number === l.number; })[0];
+            if (same) Object.assign(same, l); else emp.licenses.push(l);
+        });
+        emp.onboarding = emp.onboarding || {};
+        (o.onboarding || []).forEach(function (k) { if (on('data-o', k) && !emp.onboarding[k]) emp.onboarding[k] = new Date().toISOString().slice(0, 10); });
+        if (!emp.firstName) { say('ai', '⚠️ I need at least a first name to create the employee. Pick the employee at the top, or type the name.'); return; }
+        btn.disabled = true; btn.textContent = 'Saving…';
+        I().put('emp', emp).then(function () {
+            I().audit('Max AI updated employee', I().full(emp));
+            return Promise.all(p.sent.filter(function (f) { return on('data-d', f.file.name); }).map(function (f) {
+                var d = (o.documents || []).filter(function (x) { return x.file === f.file.name; })[0];
+                return I().saveDoc(emp.id, f.file, f.url, (d && d.category) || 'Other', 'Max AI');
+            }));
+        }).then(function () {
+            box.querySelectorAll('input,button').forEach(function (x) { x.disabled = true; });
+            say('ai', '✅ Saved to ' + esc(I().full(emp)) + '\'s profile' + (p.sent.length ? ' and filed in their Documents tab.' : '.'));
+            fillTargets(emp.id); I().render();
+        }).catch(function (e) { say('ai', '⚠️ ' + esc(e.message || e)); btn.disabled = false; btn.textContent = '✓ Apply & save'; pending = p; });
+    }
+
+    window.MX = { toggle: function () { toggle(); }, clear: clear, send: send, addFiles: addFiles, apply: apply,
+        rmFile: function (i) { files.splice(i, 1); showFiles(); },
+        discard: function (btn) { pending = null; btn.closest('.mx-a').querySelectorAll('input,button').forEach(function (x) { x.disabled = true; }); say('ai', 'Discarded — nothing was saved.'); },
+        openFor: function (empId) { HR.close('m1'); toggle(true); fillTargets(empId); $('mxTarget').value = empId; say('ai', 'Attach documents for <b>' + esc(I().full(I().data.emp[empId] || {})) + '</b> with 📎 and press Send.'); } };
+
+    // Drag & drop files onto the panel.
+    document.addEventListener('DOMContentLoaded', function () {
+        var p = $('maxPanel');
+        p.addEventListener('dragover', function (e) { e.preventDefault(); });
+        p.addEventListener('drop', function (e) { e.preventDefault(); addFiles(e.dataTransfer.files); });
+    });
+})();
+</script>
 </body>
+
 </html>
