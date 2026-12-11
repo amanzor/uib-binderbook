@@ -1,0 +1,400 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>UIB My Profile</title>
+    <script src="uib-config.js?v=20261022a"></script>
+    <script src="uib-auth.js?v=20261113m"></script>
+    <script src="uib-audit.js?v=20261013j"></script>
+    <link rel="icon" type="image/x-icon" href="/favicon.ico?v=20261110a">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <style>
+        :root { --navy:#0f172a; --slate:#334155; --line:#e2e8f0; --bg:#f1f5f9; --muted:#64748b; --teal:#0f766e; --blue:#1d4ed8; }
+        * { box-sizing:border-box; }
+        body { margin:0; font-family:Inter, system-ui, sans-serif; background:var(--bg); color:var(--navy); }
+        header { background:linear-gradient(135deg,#0d1f3c,#1d4ed8); color:#fff; padding:18px 24px; display:flex; align-items:center; gap:12px; flex-wrap:wrap; }
+        header h1 { margin:0; font-size:20px; font-weight:800; flex:1; }
+        header small { display:block; font-weight:500; font-size:12px; opacity:.8; }
+        .hbtn { background:rgba(255,255,255,.14); color:#fff; border:1px solid rgba(255,255,255,.3); padding:8px 14px; border-radius:10px; font-weight:700; font-size:13px; cursor:pointer; text-decoration:none; }
+        main { max-width:980px; margin:0 auto; padding:20px 16px 60px; }
+        .card { background:#fff; border:1px solid var(--line); border-radius:16px; box-shadow:0 6px 20px rgba(15,23,42,.06); overflow:hidden; }
+        .top { display:flex; gap:16px; align-items:center; padding:18px 20px; border-bottom:1px solid var(--line); }
+        .avatar { width:56px; height:56px; border-radius:50%; background:linear-gradient(135deg,#0f172a,#1d4ed8); color:#fff; display:flex; align-items:center; justify-content:center; font-weight:800; font-size:19px; flex-shrink:0; }
+        .top h2 { margin:0; font-size:20px; } .top .note { margin-top:3px; }
+        .tabs { display:flex; gap:2px; border-bottom:1px solid var(--line); padding:0 12px; overflow-x:auto; }
+        .tabs button { background:none; border:none; padding:12px 14px; font:inherit; font-size:13px; font-weight:600; color:var(--muted); cursor:pointer; border-bottom:2.5px solid transparent; white-space:nowrap; }
+        .tabs button.on { color:var(--blue); border-bottom-color:var(--blue); }
+        .body { padding:16px 20px; }
+        .foot { padding:12px 20px; border-top:1px solid var(--line); display:flex; gap:8px; justify-content:flex-end; align-items:center; }
+        .fg { display:grid; grid-template-columns:repeat(3,1fr); gap:0 12px; } .fg .w2 { grid-column:span 2; } .fg .w3 { grid-column:span 3; }
+        label { display:block; font-size:11.5px; font-weight:700; color:var(--slate); margin:10px 0 4px; }
+        .in { width:100%; padding:8px 10px; border:1.5px solid #cbd5e1; border-radius:9px; font:inherit; font-size:13.5px; background:#fff; }
+        .in[readonly], .in:disabled { background:#f8fafc; color:var(--muted); border-color:#e2e8f0; }
+        textarea.in { min-height:80px; resize:vertical; }
+        h4.sec { margin:18px 0 2px; font-size:12px; text-transform:uppercase; letter-spacing:.5px; color:var(--blue); }
+        .btn { padding:8px 14px; border-radius:9px; border:1px solid #cbd5e1; background:#fff; font-weight:700; font-size:13px; cursor:pointer; }
+        .btn.blue, .btn.teal { background:var(--blue); color:#fff; border:none; } .btn.sm { padding:5px 10px; font-size:12px; }
+        .note { font-size:12px; color:var(--muted); }
+        .pill { display:inline-block; padding:3px 10px; border-radius:999px; font-size:11px; font-weight:700; white-space:nowrap; }
+        .g { background:#dcfce7; color:#166534; } .y { background:#fef3c7; color:#92400e; } .r { background:#fee2e2; color:#991b1b; } .b { background:#dbeafe; color:#1e40af; } .gr { background:#f1f5f9; color:#475569; }
+        table { width:100%; border-collapse:collapse; font-size:13px; } th { text-align:left; font-size:11px; text-transform:uppercase; color:var(--muted); padding:8px 10px; background:#f8fafc; } td { padding:9px 10px; border-bottom:1px solid #f1f5f9; }
+        .chk { display:flex; gap:10px; align-items:center; padding:9px 0; border-bottom:1px solid #f1f5f9; font-size:13px; } .chk .sp { flex:1; }
+        .lock { background:#f8fafc; border:1px solid var(--line); border-radius:10px; padding:10px 12px; font-size:12px; color:var(--muted); margin-bottom:6px; }
+        .gate { max-width:480px; margin:60px auto; background:#fff; border:1px solid var(--line); border-radius:16px; padding:28px; text-align:center; }
+        .stat { background:#f8fafc; border:1px solid var(--line); border-radius:12px; padding:10px 14px; } .stat b { display:block; font-size:22px; } .stat span { font-size:11px; font-weight:700; text-transform:uppercase; color:var(--muted); }
+        .lic { border:1px solid var(--line); border-radius:12px; padding:4px 12px 12px; margin:8px 0; }
+        #maxBtn { position:fixed; right:22px; bottom:22px; z-index:40; background:linear-gradient(135deg,#0f172a,#334155); color:#fff; border:none; border-radius:999px; padding:12px 18px; font-weight:800; font-size:14px; box-shadow:0 10px 26px rgba(15,23,42,.35); cursor:pointer; }
+        #maxPanel { position:fixed; right:22px; bottom:22px; width:440px; max-width:calc(100vw - 24px); height:640px; max-height:calc(100vh - 40px); z-index:60; display:none; flex-direction:column; background:#fff; border:1px solid #cbd5e1; border-radius:16px; box-shadow:0 12px 40px rgba(15,23,42,.25); overflow:hidden; }
+        #maxPanel.open { display:flex; }
+        .mx-head { background:linear-gradient(135deg,#0f172a,#334155); color:#fff; padding:12px 14px; display:flex; align-items:center; gap:8px; }
+        .mx-head b { flex:1; font-size:15px; } .mx-head small { display:block; font-weight:500; font-size:11px; opacity:.75; }
+        .mx-head button { background:rgba(255,255,255,.15); color:#fff; border:1px solid rgba(255,255,255,.3); border-radius:8px; padding:4px 9px; cursor:pointer; font-size:12px; }
+        #mxMsgs { flex:1; overflow:auto; background:#f8fafc; padding:12px; display:flex; flex-direction:column; gap:10px; font-size:13px; }
+        .mx-u { align-self:flex-end; background:#0f172a; color:#fff; border-radius:12px 12px 2px 12px; padding:9px 12px; max-width:85%; white-space:pre-wrap; }
+        .mx-a { align-self:flex-start; background:#fff; border:1px solid #e2e8f0; border-radius:12px 12px 12px 2px; padding:9px 12px; max-width:92%; white-space:pre-wrap; }
+        .mx-a table { font-size:12px; margin-top:6px; } .mx-a td, .mx-a th { padding:4px 6px; }
+        .mx-files { padding:6px 12px; font-size:12px; background:#f1f5f9; border-top:1px solid #e2e8f0; display:none; }
+        .mx-bar { display:flex; gap:8px; padding:10px; border-top:1px solid #e2e8f0; align-items:flex-end; }
+        .mx-bar textarea { flex:1; resize:none; border:1.5px solid #cbd5e1; border-radius:10px; padding:8px 10px; font:inherit; font-size:13px; max-height:120px; }
+        .mx-bar button { border-radius:10px; border:1px solid #cbd5e1; background:#fff; height:38px; min-width:38px; cursor:pointer; font-weight:700; }
+        .mx-bar .send { background:#0f172a; color:#fff; border:none; padding:0 14px; }
+        .mx-tgt { padding:6px 12px; border-bottom:1px solid #e2e8f0; font-size:12px; display:flex; gap:6px; align-items:center; }
+        .mx-tgt select { flex:1; padding:5px; border:1px solid #cbd5e1; border-radius:7px; font:inherit; font-size:12px; }
+        @media (max-width:700px) { .fg { grid-template-columns:1fr; } .fg .w2, .fg .w3 { grid-column:span 1; } }
+    </style>
+</head>
+<body>
+<header>
+    <h1>👤 My Profile <small>Your personal, licensing and HR information</small></h1>
+    <a class="hbtn" id="hrLink" href="./hr" style="display:none;">Human Resources</a>
+    <a class="hbtn" href="./">← Binder Book</a>
+</header>
+<button id="maxBtn" style="display:none;" onclick="MXA.toggle()">🤖 Max AI · HR</button>
+<div id="maxPanel">
+    <div class="mx-head"><b>🤖 Max AI <small>Your HR helper · uploads go to your own file</small></b><button onclick="MXA.clear()">New chat</button><button onclick="MXA.toggle()">✕</button></div>
+    <div id="mxMsgs"></div>
+    <div class="mx-files" id="mxFiles"></div>
+    <div class="mx-bar">
+        <button title="Attach documents (PDF or pictures)" onclick="document.getElementById('mxFileIn').click()">📎</button>
+        <input type="file" id="mxFileIn" multiple accept="application/pdf,image/*" style="display:none;" onchange="MXA.addFiles(this.files);this.value='';">
+        <textarea id="mxIn" rows="1" placeholder="Upload your license, ID, W-4… or ask a question" onkeydown="if(event.key==='Enter'&&!event.shiftKey){event.preventDefault();MXA.send();}"></textarea>
+        <button class="send" id="mxSend" onclick="MXA.send()">Send</button>
+    </div>
+</div>
+<main id="app"><div class="gate">Loading…</div></main>
+
+<script>
+(function () {
+    'use strict';
+    var A = function () { return window.UIBAuth; };
+    var $ = function (id) { return document.getElementById(id); };
+    var esc = function (s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); };
+    var today = function () { return new Date().toISOString().slice(0, 10); };
+    var uid = function () { return Date.now().toString(36) + Math.random().toString(36).slice(2, 7); };
+    var dfmt = function (d) { if (!d) return '—'; var x = new Date(d + 'T12:00:00'); return isNaN(x) ? d : x.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }); };
+    var daysUntil = function (d) { return d ? Math.round((new Date(d + 'T12:00:00') - new Date(today() + 'T12:00:00')) / 864e5) : null; };
+    var LICENSE_TYPES = ['2-20 General Lines (P&C)', '4-40 Customer Rep', '2-15 Life, Health & Annuity', '2-40 Health', '4-40 Personal Lines', 'Adjuster', 'Other'];
+    var PTO_TYPES = ['Vacation', 'Sick', 'Personal', 'Bereavement', 'Jury duty', 'Unpaid'];
+    var DOC_CATS = ['Insurance license', "Driver's license / ID", 'W-4', 'I-9', 'Direct deposit', 'E&O certificate', 'CE certificate', 'Other'];
+    var ONBOARD = [['offer', 'Signed offer letter'], ['i9', 'Form I-9'], ['w4', 'Form W-4'], ['deposit', 'Direct deposit form'], ['handbook', 'Employee handbook acknowledgment'],
+        ['nda', 'Confidentiality / privacy training'], ['license', 'Insurance license verified'], ['appoint', 'Carrier appointments submitted'], ['eo', 'Added to agency E&O'],
+        ['background', 'Background check'], ['emergency', 'Emergency contact on file'], ['accounts', 'Binder Book / AMS login created'], ['email', 'Company email & phone set up'], ['training', 'First-week training completed']];
+    var UPLOAD_FOR = { i9: 'I-9', w4: 'W-4', deposit: 'Direct deposit', license: 'Insurance license', eo: 'E&O certificate', offer: 'Offer letter / agreement', handbook: 'Handbook acknowledgment' };
+    DOC_CATS = DOC_CATS.concat(['Offer letter / agreement', 'Handbook acknowledgment']);
+    var me, emp, pto = [], rev = [], docs = [], tab = 'profile', isAdmin = false;
+
+    function rest() { return A().SUPABASE_URL + '/rest/v1/hr_store'; }
+    function call(url, opts) {
+        opts = opts || {};
+        return Promise.resolve(A().ensureFresh ? A().ensureFresh() : null).catch(function () {}).then(function () {
+            var o = Object.assign({}, opts); o.headers = Object.assign({ apikey: A().SUPABASE_ANON, Authorization: 'Bearer ' + A().token(), 'Content-Type': 'application/json' }, opts.headers || {});
+            return fetch(url, o);
+        });
+    }
+    function load() {
+        var em = encodeURIComponent(String(me.email || '').toLowerCase());
+        return call(rest() + '?select=key,value&key=like.emp:*&value->>email=ilike.' + em).then(function (r) {
+            if (r.status === 404) throw { setup: true };
+            if (!r.ok) throw new Error('HTTP ' + r.status); return r.json();
+        }).then(function (rows) {
+            emp = rows[0] && rows[0].value;
+            if (!emp) return;
+            return call(rest() + '?select=key,value&value->>empId=eq.' + encodeURIComponent(emp.id) + '&or=(key.like.pto:*,key.like.rev:*,key.like.doc:*)')
+                .then(function (r) { return r.ok ? r.json() : []; }).then(function (rows) {
+                    pto = []; rev = []; docs = [];
+                    rows.forEach(function (x) { var k = x.key.split(':')[0]; ({ pto: pto, rev: rev, doc: docs })[k].push(x.value); });
+                });
+        });
+    }
+    function saveEmp() {
+        emp.updatedAt = new Date().toISOString(); emp.updatedBy = myName();
+        return call(rest() + '?key=eq.' + encodeURIComponent('emp:' + emp.id), { method: 'PATCH', headers: { Prefer: 'return=representation' },
+            body: JSON.stringify({ value: emp, updated_at: emp.updatedAt, updated_by: me.email }) })
+            .then(function (r) { if (!r.ok) throw new Error('Could not save (HTTP ' + r.status + ')'); return r.json(); })
+            .then(function (rows) { if (!rows.length) throw new Error('Not saved — the self-service setup may not be finished. Ask an admin.'); emp = rows[0].value; });
+    }
+    function insert(key, value) {
+        return call(rest(), { method: 'POST', body: JSON.stringify([{ key: key, value: value, updated_at: new Date().toISOString(), updated_by: me.email }]) })
+            .then(function (r) { if (!r.ok) throw new Error('Could not save (HTTP ' + r.status + ')'); });
+    }
+    function myName() { var k = A().KNOWN_AGENTS || {}; return (emp && ((emp.firstName || '') + ' ' + (emp.lastName || '')).trim()) || k[String(me.email).toLowerCase()] || me.email; }
+    function log(action, detail) { if (window.UIBAudit && UIBAudit.log) try { UIBAudit.log('my_profile_' + action, detail); } catch (e) {} }
+
+    // ── Form helpers ──
+    function fld(id, label, val, type, opts, cls, ro) {
+        var v = val == null ? '' : val, dis = ro ? ' readonly disabled' : '';
+        var input = opts ? '<select class="in" id="f_' + id + '"' + dis + '><option value=""></option>' + opts.map(function (o) { return '<option' + (String(o) === String(v) ? ' selected' : '') + '>' + esc(o) + '</option>'; }).join('') + '</select>'
+            : type === 'area' ? '<textarea class="in" id="f_' + id + '"' + dis + '>' + esc(v) + '</textarea>'
+            : '<input class="in" id="f_' + id + '" type="' + (type || 'text') + '" value="' + esc(v) + '"' + dis + '>';
+        return '<div class="' + (cls || '') + '"><label for="f_' + id + '">' + label + '</label>' + input + '</div>';
+    }
+    function grab() {
+        document.querySelectorAll('#app [id^="f_"]:not([disabled])').forEach(function (el) { emp[el.id.slice(2)] = el.value.trim(); });
+        document.querySelectorAll('#app .lic').forEach(function (row, i) { var l = emp.licenses[i] || (emp.licenses[i] = {}); row.querySelectorAll('[data-k]').forEach(function (el) { l[el.getAttribute('data-k')] = el.value.trim(); }); });
+    }
+    function expPill(d) { var n = daysUntil(d); if (n == null) return ''; if (n < 0) return '<span class="pill r">expired</span>'; if (n <= 60) return '<span class="pill y">expires in ' + n + ' days</span>'; return '<span class="pill g">valid</span>'; }
+
+    var TABS = [['profile', 'Personal'], ['job', 'Job & Pay'], ['lic', 'Licensing'], ['pto', '🌴 Time Off'], ['onb', '✅ Onboarding'], ['hist', 'History'], ['docs', '📄 Documents']];
+    function render() {
+        var e = emp, name = ((e.preferredName || e.firstName || '') + ' ' + (e.lastName || '')).trim();
+        var b = '', editable = tab === 'profile' || tab === 'lic';
+        if (tab === 'profile') {
+            b = '<div class="fg">' + fld('firstName', 'First name', e.firstName, '', null, '', true) + fld('lastName', 'Last name', e.lastName, '', null, '', true) + fld('preferredName', 'Preferred name', e.preferredName) +
+                fld('email', 'Work email', e.email, 'email', null, '', true) + fld('personalEmail', 'Personal email', e.personalEmail, 'email') + fld('phone', 'Phone', e.phone, 'tel') +
+                fld('address', 'Home address', e.address, '', null, 'w2') + fld('dob', 'Date of birth', e.dob, 'date') +
+                '<div><label for="f_ssn">SSN</label><input class="in" id="f_ssn" type="password" autocomplete="off" value="' + esc(e.ssn || '') + '" placeholder="###-##-####"><div class="note" style="margin-top:3px;"><a href="#" onclick="var i=document.getElementById(\'f_ssn\');i.type=i.type===\'password\'?\'text\':\'password\';return false;">show / hide</a></div></div>' +
+                fld('gender', 'Gender (optional)', e.gender, null, ['Female', 'Male', 'Non-binary', 'Prefer not to say']) + fld('languages', 'Languages', e.languages) + '</div>' +
+                '<h4 class="sec">Emergency contact</h4><div class="fg">' + fld('emName', 'Name', e.emName) + fld('emRel', 'Relationship', e.emRel) + fld('emPhone', 'Phone', e.emPhone, 'tel') + '</div>' +
+                '<p class="note" style="margin-top:12px;">Your name and work email can only be changed by an admin.</p>';
+        } else if (tab === 'job') {
+            b = '<div class="lock">🔒 Job and pay details are managed by HR. Ask an admin if something looks wrong.</div><div class="fg">' +
+                fld('x1', 'Job title', e.jobTitle, '', null, '', true) + fld('x2', 'Department', e.department, '', null, '', true) + fld('x3', 'Office', e.location, '', null, '', true) +
+                fld('x4', 'Reports to', e.manager, '', null, '', true) + fld('x5', 'Status', e.status, '', null, '', true) + fld('x6', 'Employment type', e.employmentType, '', null, '', true) +
+                fld('x7', 'Hire date', dfmt(e.hireDate), '', null, '', true) + fld('x8', 'Pay type', e.payType, '', null, '', true) + fld('x9', 'Commission split (%)', e.commissionSplit, '', null, '', true) +
+                fld('x10', 'Paid', e.payFrequency, '', null, '', true) + fld('x11', 'PTO days / year', e.ptoDays, '', null, '', true) + fld('x12', 'Sick days / year', e.sickDays, '', null, '', true) + '</div>';
+        } else if (tab === 'lic') {
+            b = '<h4 class="sec" style="margin-top:4px;">Insurance licenses</h4>' + (e.licenses || []).map(function (l, i) {
+                var s = function (k, lab, type, opts) { return '<div><label>' + lab + '</label>' + (opts ? '<select class="in" data-k="' + k + '"><option></option>' + opts.map(function (o) { return '<option' + (o === l[k] ? ' selected' : '') + '>' + o + '</option>'; }).join('') + '</select>' : '<input class="in" data-k="' + k + '" type="' + (type || 'text') + '" value="' + esc(l[k] || '') + '">') + '</div>'; };
+                return '<div class="lic"><div class="fg">' + s('type', 'License type', null, LICENSE_TYPES) + s('number', 'License #') + s('state', 'State') + s('npn', 'NPN') + s('issued', 'Issued', 'date') + s('expires', 'Expires', 'date') + '</div><div style="text-align:right;margin-top:6px;">' + expPill(l.expires) + ' <button class="btn sm" onclick="ME.rmLic(' + i + ')">Remove</button></div></div>';
+            }).join('') + '<button class="btn sm blue" onclick="ME.addLic()">＋ Add license</button>' +
+                '<h4 class="sec">Continuing education</h4><div class="fg">' + fld('ceDue', 'CE deadline', e.ceDue, 'date') + fld('ceHoursReq', 'Hours required', e.ceHoursReq || 24, 'number', null, '', true) + fld('ceHoursDone', 'Hours completed', e.ceHoursDone, 'number') + '</div>' +
+                '<h4 class="sec">Driver\'s license</h4><div class="fg">' + fld('dlNumber', 'DL number', e.dlNumber) + fld('dlState', 'State', e.dlState) + fld('dlExp', 'Expires', e.dlExp, 'date') + '</div>' +
+                '<h4 class="sec">E&amp;O coverage</h4><div class="fg">' + fld('eoCarrier', 'Carrier', e.eoCarrier) + fld('eoPolicy', 'Policy #', e.eoPolicy) + fld('eoExp', 'Expires', e.eoExp, 'date') + '</div>';
+        } else if (tab === 'onb') {
+            var m = e.onboarding || {};
+            b = '<div class="lock">🔒 HR ticks these off. If you have handed something in and it isn\'t ticked, upload it in Documents or tell an admin.</div>' +
+                '<div class="bar" style="height:8px;background:#e2e8f0;border-radius:99px;overflow:hidden;margin:6px 0 10px;"><i style="display:block;height:100%;background:#1d4ed8;width:' + Math.round(100 * ONBOARD.filter(function (i) { return m[i[0]]; }).length / ONBOARD.length) + '%"></i></div>' +
+                ONBOARD.map(function (i) {
+                    var cat = UPLOAD_FOR[i[0]];
+                    var sent = cat && docs.some(function (d) { return d.category === cat; });
+                    return '<div class="chk"><span>' + (m[i[0]] ? '✅' : sent ? '🕑' : '⬜') + '</span><span class="sp">' + esc(i[1]) + '</span><span class="note">' + (m[i[0]] ? 'done ' + dfmt(m[i[0]]) : sent ? 'uploaded — waiting for HR' : '') + '</span>' +
+                        (!m[i[0]] && cat ? '<button class="btn sm" onclick="ME.uploadFor(\'' + esc(cat) + '\')">⬆ Upload</button>' : '') + '</div>';
+                }).join('') + '<p class="note" style="margin-top:10px;">Tip: open <b>🤖 Max AI</b> (bottom right) and drop all your documents at once — Max reads them, fills in your profile and files them for HR.</p>';
+        } else if (tab === 'pto' || tab === 'hist') {
+            var yr = new Date().getFullYear();
+            var used = function (sick) { return pto.filter(function (p) { return p.status === 'approved' && String(p.start).slice(0, 4) == yr && (sick ? p.type === 'Sick' : (p.type !== 'Sick' && p.type !== 'Unpaid')); }).reduce(function (s, p) { return s + (+p.days || workdays(p)); }, 0); };
+            var stats = '<div style="display:grid;grid-template-columns:repeat(3,1fr);gap:10px;"><div class="stat"><span>PTO left ' + yr + '</span><b>' + ((+e.ptoDays || 0) - used(false)) + '</b></div><div class="stat"><span>Sick left ' + yr + '</span><b>' + ((+e.sickDays || 0) - used(true)) + '</b></div><div class="stat"><span>Waiting approval</span><b>' + pto.filter(function (p) { return p.status === 'pending'; }).length + '</b></div></div>';
+            var list = pto.length ? '<table><tr><th>Type</th><th>Dates</th><th>Days</th><th>Status</th></tr>' + pto.sort(function (a, b) { return String(b.start).localeCompare(String(a.start)); }).map(function (p) {
+                    return '<tr><td>' + esc(p.type) + '</td><td>' + dfmt(p.start) + (p.end && p.end !== p.start ? ' → ' + dfmt(p.end) : '') + '</td><td>' + (+p.days || workdays(p)) + '</td><td><span class="pill ' + ({ pending: 'y', approved: 'g', denied: 'r' }[p.status] || 'gr') + '">' + esc(p.status === 'pending' ? 'waiting approval' : p.status) + '</span>' + (p.decidedBy ? '<div class="note">' + esc(p.decidedBy) + '</div>' : '') + '</td></tr>'; }).join('') + '</table>' : '<p class="note">No time off yet.</p>';
+            if (tab === 'pto') {
+                b = stats + '<h4 class="sec">Request time off</h4><div class="fg">' + '<div><label>Type</label><select class="in" id="r_type">' + PTO_TYPES.map(function (t) { return '<option>' + t + '</option>'; }).join('') + '</select></div>' +
+                    '<div><label>First day</label><input class="in" type="date" id="r_start" value="' + today() + '" min="' + today() + '"></div><div><label>Last day</label><input class="in" type="date" id="r_end" value="' + today() + '" min="' + today() + '"></div>' +
+                    '<div class="w2"><label>Reason (optional)</label><input class="in" id="r_reason" placeholder="e.g. family trip"></div><div style="display:flex;align-items:flex-end;"><button class="btn blue" style="width:100%;" onclick="ME.requestPto()">Send request</button></div></div>' +
+                    '<p class="note">Your request goes to an admin in Human Resources. You\'ll see the answer here.</p><h4 class="sec">My time off</h4>' + list;
+            } else {
+                b = stats.replace('Waiting approval', 'Years at UIB').replace(/<b>\d+<\/b><\/div><\/div>$/, '<b>' + (e.hireDate ? Math.max(0, (new Date() - new Date(e.hireDate)) / 3.156e10).toFixed(1) : '—') + '</b></div></div>') +
+                    '<h4 class="sec">Time off</h4>' + list +
+                    '<h4 class="sec">Reviews &amp; notes</h4>' + (rev.length ? rev.sort(function (a, b) { return String(b.date).localeCompare(String(a.date)); }).map(function (r) { return '<div class="chk"><span class="sp"><b>' + esc(r.type) + '</b> · ' + dfmt(r.date) + (r.rating ? ' · ' + '★'.repeat(+r.rating) : '') + '<div class="note">' + esc(r.summary || '') + '</div></span></div>'; }).join('') : '<p class="note">None.</p>');
+            }
+        } else if (tab === 'docs') {
+            b = '<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:10px;"><select class="in" id="docCat" style="max-width:220px;">' + DOC_CATS.map(function (c) { return '<option>' + c + '</option>'; }).join('') + '</select>' +
+                '<button class="btn blue" onclick="document.getElementById(\'docIn\').click()">⬆ Upload file</button><input type="file" id="docIn" multiple style="display:none;" onchange="ME.upload(this.files)"><span class="note" id="docMsg"></span></div>' +
+                (docs.length ? '<table><tr><th>Document</th><th>Type</th><th>Added</th><th></th></tr>' + docs.sort(function (a, b) { return String(b.uploadedAt).localeCompare(String(a.uploadedAt)); }).map(function (d) {
+                    return '<tr><td><b>' + esc(d.name) + '</b></td><td><span class="pill b">' + esc(d.category) + '</span></td><td class="note">' + dfmt(String(d.uploadedAt).slice(0, 10)) + '</td><td><button class="btn sm" onclick="ME.open(\'' + d.id + '\')">Open</button></td></tr>'; }).join('') + '</table>'
+                : '<p class="note">No documents yet. Upload your license, ID, W-4, CE certificates…</p>') + '<p class="note">Files go to your private HR file; only you and admins can see them. Max 8 MB each.</p>';
+        }
+        $('app').innerHTML = '<div class="card"><div class="top"><div class="avatar">' + esc(((e.firstName || '?')[0] + ((e.lastName || '')[0] || '')).toUpperCase()) + '</div><div style="flex:1;"><h2>' + esc(name) + '</h2>' +
+            '<div class="note">' + esc(e.jobTitle || '') + (e.department ? ' · ' + esc(e.department) : '') + (e.location ? ' · ' + esc(e.location) : '') + '</div></div>' +
+            '<span class="pill ' + (e.status === 'Active' || !e.status ? 'g' : 'y') + '">' + esc(e.status || 'Active') + '</span></div>' +
+            '<div class="tabs">' + TABS.map(function (t) { return '<button class="' + (tab === t[0] ? 'on' : '') + '" onclick="ME.tab(\'' + t[0] + '\')">' + t[1] + '</button>'; }).join('') + '</div>' +
+            '<div class="body">' + b + '</div>' + (editable ? '<div class="foot"><span class="note" id="msg"></span><button class="btn blue" onclick="ME.save()">Save changes</button></div>' : '') + '</div>';
+    }
+    function workdays(p) { var n = 0, s = new Date(p.start + 'T12:00:00'), e = new Date((p.end || p.start) + 'T12:00:00'); for (var d = new Date(s); d <= e; d.setDate(d.getDate() + 1)) { var w = d.getDay(); if (w && w !== 6) n++; } return n; }
+    function readAsDataUrl(f) { return new Promise(function (res, rej) { var r = new FileReader(); r.onload = function () { res(r.result); }; r.onerror = rej; r.readAsDataURL(f); }); }
+
+    window.ME = {
+        tab: function (t) { if (tab === 'profile' || tab === 'lic') grab(); tab = t; render(); },
+        addLic: function () { grab(); emp.licenses = emp.licenses || []; emp.licenses.push({ state: 'FL' }); render(); },
+        rmLic: function (i) { grab(); emp.licenses.splice(i, 1); render(); },
+        save: function () {
+            grab(); $('msg').textContent = 'Saving…';
+            saveEmp().then(function () { log('updated', myName()); render(); $('msg').textContent = 'Saved ✓'; $('msg').style.color = '#059669'; })
+                .catch(function (e) { $('msg').textContent = e.message; $('msg').style.color = '#dc2626'; });
+        },
+        requestPto: function () {
+            var p = { id: uid(), empId: emp.id, type: $('r_type').value, start: $('r_start').value, end: $('r_end').value || $('r_start').value, reason: $('r_reason').value.trim(), status: 'pending', requestedBy: myName(), updatedAt: new Date().toISOString() };
+            if (!p.start || p.end < p.start) return alert('Check the dates.');
+            insert('pto:' + p.id, p).then(function () { pto.push(p); log('pto_requested', p.type + ' ' + p.start); render(); alert('Request sent — an admin will approve it in Human Resources.'); }).catch(function (e) { alert(e.message); });
+        },
+        upload: function (files) {
+            var cat = $('docCat').value; $('docMsg').textContent = 'Uploading…';
+            Promise.all([].slice.call(files).map(function (f) {
+                if (f.size > 8 * 1024 * 1024) return Promise.reject(new Error(f.name + ' is larger than 8 MB.'));
+                var id = uid();
+                return readAsDataUrl(f).then(function (u) { return insert('file:' + id, { id: id, data: u }); }).then(function () {
+                    var d = { id: id, empId: emp.id, name: f.name, type: f.type, size: f.size, category: cat, uploadedAt: new Date().toISOString(), by: myName(), via: 'My Profile' };
+                    return insert('doc:' + id, d).then(function () { docs.push(d); });
+                });
+            })).then(function () { log('document_added', myName()); render(); }).catch(function (e) { $('docMsg').textContent = e.message; });
+        },
+        uploadFor: function (cat) { tab = 'docs'; render(); $('docCat').value = cat; $('docIn').click(); },
+        _i: function () { return { emp: function () { return emp; }, docs: function () { return docs; }, saveEmp: saveEmp, insert: insert, uid: uid, readAsDataUrl: readAsDataUrl, render: render, myName: myName, A: A, esc: esc, DOC_CATS: DOC_CATS, LICENSE_TYPES: LICENSE_TYPES, PTO_TYPES: PTO_TYPES, pushDoc: function (d) { docs.push(d); }, pushPto: function (p) { pto.push(p); }, grab: grab }; },
+        open: function (id) {
+            var w = window.open('', '_blank');
+            call(rest() + '?select=value&key=eq.' + encodeURIComponent('file:' + id)).then(function (r) { return r.json(); }).then(function (rows) {
+                var u = rows[0] && rows[0].value && rows[0].value.data; if (!u) { if (w) w.close(); return alert('File not found.'); }
+                return fetch(u).then(function (r) { return r.blob(); }).then(function (b) { var url = URL.createObjectURL(b); if (w) w.location = url; else location.href = url; });
+            }).catch(function (e) { if (w) w.close(); alert(e.message || e); });
+        }
+    };
+
+    function gate(h) { $('app').innerHTML = '<div class="gate">' + h + '</div>'; }
+    function boot() {
+        if (!A() || !A().isSignedIn() || !A().user()) return gate('<h2 style="margin-top:0;">Please sign in</h2><p class="note">Sign in to the Binder Book first.</p><a class="btn blue" href="./" style="text-decoration:none;display:inline-block;">Go to sign in</a>');
+        me = A().user(); isAdmin = !!(A().isAdmin && A().isAdmin());
+        if (isAdmin) $('hrLink').style.display = '';
+        load().then(function () {
+            if (!emp) return gate('<h2 style="margin-top:0;">No HR profile yet</h2><p class="note">There is no HR record for <b>' + esc(me.email) + '</b> yet' + (isAdmin ? '. Add yourself in Human Resources (use this email as the work email).' : ', or self-service hasn\'t been switched on. Ask an admin to add you in Human Resources with this work email.') + '</p>' +
+                (isAdmin ? '<a class="btn blue" href="./hr" style="text-decoration:none;display:inline-block;">Open Human Resources</a>' : '<a class="btn" href="./" style="text-decoration:none;display:inline-block;">Back to the Binder Book</a>'));
+            emp.licenses = emp.licenses || []; render(); document.getElementById('maxBtn').style.display = '';
+        }).catch(function (e) {
+            if (e && e.setup) return gate('<h2 style="margin-top:0;">Not set up yet</h2><p class="note">An admin needs to finish the HR setup first.</p>');
+            gate('<h2 style="margin-top:0;">Could not load your profile</h2><p class="note">' + esc(e.message || e) + '</p><button class="btn" onclick="location.reload()">Try again</button>');
+        });
+    }
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot); else boot();
+})();
+</script>
+<script>
+// Max AI · HR for the signed-in employee (Claude Haiku 5.5). It can only
+// propose changes to the employee's own personal / licensing fields, file
+// their documents, and send time-off requests — and only after they review.
+(function () {
+    'use strict';
+    var MODEL = 'claude-haiku-5-5';
+    var I = function () { return ME._i(); };
+    var $ = function (id) { return document.getElementById(id); };
+    var files = [], history = [], pending = null, busy = false;
+    var FIELDS = { preferredName: 'Preferred name', phone: 'Phone', personalEmail: 'Personal email', address: 'Home address', dob: 'Date of birth', ssn: 'SSN',
+        gender: 'Gender', languages: 'Languages', emName: 'Emergency contact', emRel: 'Emergency relationship', emPhone: 'Emergency phone',
+        dlNumber: "Driver's license #", dlState: 'DL state', dlExp: 'DL expires', eoCarrier: 'E&O carrier', eoPolicy: 'E&O policy #', eoExp: 'E&O expires', ceDue: 'CE deadline', ceHoursDone: 'CE hours done' };
+    function esc(s) { return I().esc(s); }
+    function say(role, html) { var d = document.createElement('div'); d.className = role === 'user' ? 'mx-u' : 'mx-a'; d.innerHTML = html; $('mxMsgs').appendChild(d); $('mxMsgs').scrollTop = 1e9; return d; }
+    function greet() { say('ai', '👋 Hi ' + esc((I().emp().preferredName || I().emp().firstName || '')) + '! I\'m Max, your HR helper. Drop in your <b>insurance license, driver\'s license, W-4, I-9, direct deposit form, E&amp;O or CE certificates</b> and I\'ll fill in your profile and file them for HR. You check everything before it\'s saved.\n\nYou can also say things like <i>"I need Dec 22–24 off for a family trip"</i>.'); }
+    function toggle(force) { var p = $('maxPanel'), open = force != null ? force : !p.classList.contains('open'); p.classList.toggle('open', open); $('maxBtn').style.display = open ? 'none' : ''; if (open && !$('mxMsgs').children.length) greet(); }
+    function showFiles() { var b = $('mxFiles'); b.style.display = files.length ? 'block' : 'none'; b.innerHTML = files.map(function (f, i) { return '📄 ' + esc(f.file.name) + ' <a href="#" onclick="MXA.rmFile(' + i + ');return false;">✕</a>'; }).join(' &nbsp; '); }
+    function addFiles(list) {
+        [].slice.call(list).forEach(function (f) {
+            if (f.size > 8 * 1024 * 1024) return say('ai', '⚠️ ' + esc(f.name) + ' is larger than 8 MB.');
+            if (!/^image\/|application\/pdf/.test(f.type)) return say('ai', '⚠️ ' + esc(f.name) + ': I can read PDFs and pictures only.');
+            I().readAsDataUrl(f).then(function (u) { files.push({ file: f, url: u }); showFiles(); });
+        });
+    }
+    function systemPrompt() {
+        var e = I().emp(), mine = {}; Object.keys(FIELDS).forEach(function (k) { if (k !== 'ssn' && e[k]) mine[k] = e[k]; });
+        mine.licenses = (e.licenses || []).map(function (l) { return { type: l.type, number: l.number, expires: l.expires }; });
+        return 'You are Max, the HR helper for Universal Insurance Brokers (Florida insurance agency). You are talking to the employee ' + ((e.firstName || '') + ' ' + (e.lastName || '')).trim() + ' about THEIR OWN HR file only. Today is ' + new Date().toISOString().slice(0, 10) + '.\n' +
+            'Their current info (no SSN): ' + JSON.stringify(mine) + '\n' +
+            'Be friendly and brief. You cannot change job title, pay, status, onboarding approvals or anything about other employees — say an admin handles that.\n' +
+            'When they attach documents or ask to update their info or request time off, reply with one short sentence and then ONE fenced ```json block with only what you need:\n' +
+            '{"fields": {<only values you read or were told; keys: ' + Object.keys(FIELDS).join(', ') + '>},\n' +
+            ' "licenses": [{"type": "<' + I().LICENSE_TYPES.join(' | ') + '>", "number": "", "state": "", "npn": "", "issued": "YYYY-MM-DD", "expires": "YYYY-MM-DD"}],\n' +
+            ' "documents": [{"file": "<attached file name>", "category": "<' + I().DOC_CATS.join(' | ') + '>"}],\n' +
+            ' "timeOff": [{"type": "<' + I().PTO_TYPES.join(' | ') + '>", "start": "YYYY-MM-DD", "end": "YYYY-MM-DD", "reason": ""}]}\n' +
+            'Dates YYYY-MM-DD. Copy numbers exactly; leave out anything unclear — never guess. Only read an SSN from a W-4 or I-9. For plain questions answer normally with no JSON.';
+    }
+    function callClaude(content) {
+        var A = I().A(); history.push({ role: 'user', content: content });
+        return Promise.resolve(A.ensureFresh ? A.ensureFresh() : null).then(function () {
+            return fetch(A.SUPABASE_URL + '/functions/v1/claude', { method: 'POST', headers: { 'Content-Type': 'application/json', apikey: A.SUPABASE_ANON, Authorization: 'Bearer ' + (A.token() || A.SUPABASE_ANON) },
+                body: JSON.stringify({ model: MODEL, max_tokens: 4000, system: systemPrompt(), messages: history.slice(-8) }) });
+        }).then(function (r) { return r.json(); }).then(function (d) {
+            if (d.error) throw new Error(d.error.message || JSON.stringify(d.error));
+            var text = (d.content || []).filter(function (b) { return b.type === 'text'; }).map(function (b) { return b.text; }).join('\n').trim();
+            if (d.stop_reason === 'refusal') text = 'Sorry — I can\'t help with that.';
+            history.push({ role: 'assistant', content: text || '(no answer)' });
+            history.forEach(function (m) { if (Array.isArray(m.content)) m.content = m.content.map(function (b) { return b.type === 'text' ? b : { type: 'text', text: '[document attached earlier]' }; }); });
+            return text;
+        });
+    }
+    function send() {
+        if (busy) return;
+        var text = $('mxIn').value.trim(); if (!text && !files.length) return;
+        var sent = files.slice(); files = []; showFiles(); $('mxIn').value = '';
+        say('user', esc(text || 'Please read these') + (sent.length ? '\n📎 ' + sent.map(function (f) { return esc(f.file.name); }).join(', ') : ''));
+        var content = sent.map(function (f) { var b64 = f.url.split(',')[1]; return f.file.type === 'application/pdf' ? { type: 'document', source: { type: 'base64', media_type: 'application/pdf', data: b64 } } : { type: 'image', source: { type: 'base64', media_type: f.file.type, data: b64 } }; });
+        content.push({ type: 'text', text: (text || 'Read these documents and fill in my profile.') + (sent.length ? '\nFiles: ' + sent.map(function (f) { return f.file.name; }).join(', ') : '') });
+        busy = true; $('mxSend').disabled = true;
+        var wait = say('ai', '⏳ ' + (sent.length ? 'Reading your documents…' : 'Thinking…'));
+        callClaude(content).then(function (reply) {
+            wait.remove();
+            var m = reply.match(/```json\s*([\s\S]*?)```/), words = reply.replace(/```json[\s\S]*?```/, '').trim();
+            if (words) say('ai', esc(words));
+            if (m) { try { review(JSON.parse(m[1]), sent); } catch (e) { say('ai', '⚠️ I couldn\'t organize that. Please try again.'); } }
+        }).catch(function (e) { wait.remove(); say('ai', '⚠️ ' + esc(e.message || e)); }).then(function () { busy = false; $('mxSend').disabled = false; });
+    }
+    function review(o, sent) {
+        var e = I().emp(), rows = '';
+        Object.keys(o.fields || {}).forEach(function (k) {
+            if (!FIELDS[k] || o.fields[k] == null || o.fields[k] === '' || String(e[k] || '') === String(o.fields[k])) { delete (o.fields || {})[k]; return; }
+            var show = function (v) { return k === 'ssn' && v ? '•••-••-' + String(v).replace(/\D/g, '').slice(-4) : esc(v || '—'); };
+            rows += '<tr><td><input type="checkbox" checked data-f="' + k + '"></td><td>' + FIELDS[k] + '</td><td style="color:#94a3b8;text-decoration:line-through;">' + show(e[k]) + '</td><td><b>' + show(o.fields[k]) + '</b></td></tr>';
+        });
+        (o.licenses || []).forEach(function (l, i) { if (l.number || l.type) rows += '<tr><td><input type="checkbox" checked data-l="' + i + '"></td><td>License</td><td></td><td><b>' + esc((l.type || '') + ' ' + (l.number || '')) + '</b>' + (l.expires ? '<br><span class="note">expires ' + esc(l.expires) + '</span>' : '') + '</td></tr>'; });
+        (o.timeOff || []).forEach(function (t, i) { if (t.start) rows += '<tr><td><input type="checkbox" checked data-t="' + i + '"></td><td>Time-off request</td><td></td><td><b>' + esc(t.type || 'Vacation') + '</b> ' + esc(t.start) + (t.end && t.end !== t.start ? ' → ' + esc(t.end) : '') + '</td></tr>'; });
+        sent.forEach(function (f) { var d = (o.documents || []).filter(function (x) { return x.file === f.file.name; })[0]; rows += '<tr><td><input type="checkbox" checked data-d="' + esc(f.file.name) + '"></td><td>File it as</td><td></td><td>📄 ' + esc(f.file.name) + ' → <b>' + esc((d && d.category) || 'Other') + '</b></td></tr>'; });
+        if (!rows) return say('ai', 'Everything I found already matches your profile 👍');
+        pending = { o: o, sent: sent };
+        say('ai', '<b>Here\'s what I\'ll save</b> — untick anything that\'s wrong:<table><tbody>' + rows + '</tbody></table><div style="margin-top:8px;display:flex;gap:6px;"><button class="btn sm blue" onclick="MXA.apply(this)">✓ Save</button><button class="btn sm" onclick="MXA.discard(this)">Discard</button></div>');
+    }
+    function apply(btn) {
+        if (!pending) return; var box = btn.closest('.mx-a'), p = pending, o = p.o; pending = null;
+        var on = function (a, v) { var el = box.querySelector('[' + a + '="' + v + '"]'); return el && el.checked; };
+        var e = I().emp(); I().grab && 0;
+        Object.keys(o.fields || {}).forEach(function (k) { if (on('data-f', k)) e[k] = o.fields[k]; });
+        e.licenses = e.licenses || [];
+        (o.licenses || []).forEach(function (l, i) { if (!on('data-l', i)) return; var same = e.licenses.filter(function (x) { return x.number && x.number === l.number; })[0]; if (same) Object.assign(same, l); else e.licenses.push(l); });
+        btn.disabled = true; btn.textContent = 'Saving…';
+        I().saveEmp().then(function () {
+            var jobs = [];
+            (o.timeOff || []).forEach(function (t, i) {
+                if (!on('data-t', i) || !t.start) return;
+                var r = { id: I().uid(), empId: e.id, type: t.type || 'Vacation', start: t.start, end: t.end || t.start, reason: t.reason || '', status: 'pending', requestedBy: I().myName() + ' (via Max AI)', updatedAt: new Date().toISOString() };
+                jobs.push(I().insert('pto:' + r.id, r).then(function () { I().pushPto(r); }));
+            });
+            p.sent.forEach(function (f) {
+                if (!on('data-d', f.file.name)) return;
+                var d = (o.documents || []).filter(function (x) { return x.file === f.file.name; })[0], id = I().uid();
+                jobs.push(I().insert('file:' + id, { id: id, data: f.url }).then(function () {
+                    var doc = { id: id, empId: e.id, name: f.file.name, type: f.file.type, size: f.file.size, category: (d && d.category) || 'Other', uploadedAt: new Date().toISOString(), by: I().myName(), via: 'Max AI' };
+                    return I().insert('doc:' + id, doc).then(function () { I().pushDoc(doc); });
+                }));
+            });
+            return Promise.all(jobs);
+        }).then(function () {
+            box.querySelectorAll('input,button').forEach(function (x) { x.disabled = true; });
+            say('ai', '✅ Saved! ' + ((o.timeOff || []).length ? 'Your time-off request is waiting for an admin. ' : '') + (p.sent.length ? 'Your documents are in your file for HR to review.' : ''));
+            I().render();
+        }).catch(function (err) { say('ai', '⚠️ ' + esc(err.message || err)); btn.disabled = false; btn.textContent = '✓ Save'; pending = p; });
+    }
+    window.MXA = { toggle: function () { toggle(); }, send: send, addFiles: addFiles, apply: apply,
+        clear: function () { history = []; files = []; pending = null; $('mxMsgs').innerHTML = ''; showFiles(); greet(); },
+        rmFile: function (i) { files.splice(i, 1); showFiles(); },
+        discard: function (btn) { pending = null; btn.closest('.mx-a').querySelectorAll('input,button').forEach(function (x) { x.disabled = true; }); say('ai', 'Okay — nothing was saved.'); } };
+    document.addEventListener('DOMContentLoaded', function () { var p = $('maxPanel'); p.addEventListener('dragover', function (ev) { ev.preventDefault(); }); p.addEventListener('drop', function (ev) { ev.preventDefault(); addFiles(ev.dataTransfer.files); }); });
+})();
+</script>
+</body>
+</html>
