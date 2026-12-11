@@ -1541,13 +1541,24 @@
 
             <!-- Agent Dashboard -->
             <div id="agentSection" class="section">
+                <!-- Agent card: who is signed in, above the buttons -->
+                <div id="agentCard" role="button" tabindex="0" onclick="openAgentProfile()" onkeydown="if(event.key==='Enter')openAgentProfile()" title="Open my profile"
+                     style="display:flex;align-items:center;gap:14px;cursor:pointer;margin-bottom:14px;padding:14px 18px;border-radius:16px;background:#fff;border:1px solid #e2e8f0;box-shadow:0 6px 20px rgba(15,23,42,.06);">
+                    <div id="agentCardAvatar" style="width:46px;height:46px;border-radius:50%;background:linear-gradient(135deg,#0f172a,#1d4ed8);color:#fff;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:16px;flex-shrink:0;"></div>
+                    <div style="flex:1;min-width:0;">
+                        <div id="userDisplay" style="font-size:17px;font-weight:800;color:#0f172a;"></div>
+                        <div id="agentCardSub" style="font-size:12px;color:#64748b;margin-top:2px;"></div>
+                    </div>
+                    <span style="font-size:12px;font-weight:700;color:#1d4ed8;white-space:nowrap;">View my profile ›</span>
+                </div>
                 <div class="user-info">
-                    <span id="userDisplay" role="button" tabindex="0" onclick="openAgentProfile()" onkeydown="if(event.key==='Enter')openAgentProfile()" title="Open my profile" style="cursor:pointer;"></span>
                     <div class="nav-primary">
                         <button class="btn-success btn-sm" onclick="sessionStorage.setItem('uibCurrentUser', currentUser || ''); window.location.href='./dailysalesentry';"><i data-lucide="clipboard-list"></i> Daily Sales Entry</button>
                         <button class="btn-sm" onclick="sessionStorage.setItem('uibCurrentUser', currentUser || ''); window.location.href='./transactionentry';" style="background:linear-gradient(to right,#047857 0%,#10b981 60%,#34d399 100%);color:#fff;border:none;"><i data-lucide="file-plus"></i> New Transaction Entry</button>
                         <button class="btn-sm" onclick="sessionStorage.setItem('uibCurrentUser', currentUser || ''); window.location.href='./healthentry';" style="background:linear-gradient(to right,#be123c 0%,#e11d48 60%,#fb7185 100%);color:#fff;border:none;"><i data-lucide="heart-pulse"></i> New Health Entry</button>
                         <button class="btn-sm" onclick="openNewProspectModal()" style="background:linear-gradient(to right,#6d28d9 0%,#7c3aed 60%,#a78bfa 100%);color:#fff;border:none;"><i data-lucide="user-plus"></i> New Prospect</button>
+                        <button class="btn-sm" id="itTicketBtn" onclick="window.location.href='./it';" style="position:relative;background:linear-gradient(to right,#0f172a 0%,#334155 60%,#64748b 100%);color:#fff;border:none;"><i data-lucide="life-buoy"></i> New Ticket<span id="itTicketBadge" style="display:none;position:absolute;top:-7px;right:-7px;background:#dc2626;color:#fff;border-radius:999px;font-size:10px;font-weight:800;min-width:18px;height:18px;line-height:18px;padding:0 5px;box-shadow:0 0 0 2px #fff;"></span></button>
+                        <button class="btn-sm" id="hrBtn" onclick="window.location.href='./hr';" style="display:none;background:linear-gradient(to right,#042f2e 0%,#0f766e 60%,#14b8a6 100%);color:#fff;border:none;"><i data-lucide="users-round"></i> Human Resources</button>
                     </div>
                     <button class="btn-danger btn-sm nav-logout" onclick="logout()" style="margin-left:0;"><i data-lucide="log-out"></i> Logout</button>
                     <div class="nav-groups">
@@ -4024,12 +4035,49 @@
     <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/motion@12/dist/motion.js"></script>
     <script src="motion.js?v=20260615w"></script>
-    <script src="app.js?v=20261208b"></script>
+    <script src="app.js?v=20261211b"></script>
     <script src="uib-binder-sync.js?v=20261106t"></script>
     <script src="monday-import.js?v=20261104a"></script>
     <script src="supabase.js?v=20261027a"></script>
 <script src="uib-motion.js?v=20261002a"></script>
 <script>if('serviceWorker' in navigator){navigator.serviceWorker.getRegistrations().then(function(rs){rs.forEach(function(r){var s=(r.active||r.waiting||r.installing||{}).scriptURL||'';if(/rater-sw\.js/.test(s)||/\/rater\/?$/.test(r.scope))r.unregister();});}).catch(function(){});navigator.serviceWorker.register('/sw.js');}</script>
 <script src="uib-drop.js?v=20261104a"></script>
+<script>
+// IT Tickets alert: Executive Admins see a red count on "New Ticket" and a
+// one-time pop-up for tickets they have not opened yet.
+(function () {
+    function check() {
+        var A = window.UIBAuth;
+        if (!A || !A.isSignedIn || !A.isSignedIn() || !A.isExecutive || !A.isExecutive()) return;
+        var t = A.token();
+        fetch(A.SUPABASE_URL + '/rest/v1/app_store?select=value&key=eq.itTickets', {
+            headers: { apikey: A.SUPABASE_ANON, Authorization: 'Bearer ' + (t || A.SUPABASE_ANON) }
+        }).then(function (r) { return r.ok ? r.json() : []; }).then(function (rows) {
+            var v = (rows[0] && rows[0].value) || {};
+            var fresh = Object.keys(v).map(function (k) { return v[k]; })
+                .filter(function (x) { return x && !x._deleted && !x.seenByAdmin && x.status !== 'done' && x.status !== 'rejected'; });
+            var b = document.getElementById('itTicketBadge');
+            if (b) { b.textContent = fresh.length; b.style.display = fresh.length ? '' : 'none'; }
+            var seen = sessionStorage.getItem('itTicketsAlerted') || '';
+            var ids = fresh.map(function (x) { return x.id; }).sort().join(',');
+            if (fresh.length && ids !== seen) {
+                sessionStorage.setItem('itTicketsAlerted', ids);
+                var n = document.createElement('div');
+                n.style.cssText = 'position:fixed;right:18px;bottom:90px;z-index:99999;background:#0f172a;color:#fff;border-radius:14px;padding:14px 16px;box-shadow:0 12px 30px rgba(0,0,0,.3);font-size:13px;max-width:320px;cursor:pointer;';
+                n.innerHTML = '<b>🛠️ ' + fresh.length + ' new IT ticket' + (fresh.length === 1 ? '' : 's') + '</b><div style="opacity:.8;margin-top:4px;">' +
+                    fresh.slice(0, 3).map(function (x) { return '#' + x.num + ' ' + String(x.title).replace(/[<>&]/g, '') + ' — ' + String(x.by).replace(/[<>&]/g, ''); }).join('<br>') +
+                    '</div><div style="margin-top:8px;font-weight:700;color:#93c5fd;">Open IT Tickets →</div>';
+                n.onclick = function () { location.href = './it'; };
+                document.body.appendChild(n);
+                setTimeout(function () { n.remove(); }, 15000);
+            }
+        }).catch(function () {});
+    }
+    function showHr() { var b = document.getElementById('hrBtn'); var A = window.UIBAuth; if (b) b.style.display = (A && A.isSignedIn && A.isSignedIn() && A.isAdmin && A.isAdmin()) ? '' : 'none'; }
+    setTimeout(check, 4000);
+    setInterval(check, 120000);
+    setInterval(showHr, 3000); setTimeout(showHr, 800);
+})();
+</script>
 </body>
 </html>

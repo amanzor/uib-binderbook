@@ -1,0 +1,311 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>UIB IT Tickets</title>
+    <script src="uib-config.js?v=20261022a"></script>
+    <script src="uib-auth.js?v=20261113m"></script>
+    <script src="uib-audit.js?v=20261013j"></script>
+    <link rel="icon" type="image/x-icon" href="/favicon.ico?v=20261110a">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <style>
+        :root { --navy:#0f172a; --slate:#334155; --line:#e2e8f0; --bg:#f1f5f9; --muted:#64748b; --blue:#1d4ed8; }
+        * { box-sizing: border-box; }
+        body { margin:0; font-family:Inter, system-ui, sans-serif; background:var(--bg); color:var(--navy); }
+        header { background:linear-gradient(135deg,#0f172a,#1e3a8a); color:#fff; padding:18px 24px; display:flex; align-items:center; gap:14px; flex-wrap:wrap; }
+        header h1 { margin:0; font-size:20px; font-weight:800; flex:1; }
+        header small { display:block; font-weight:500; font-size:12px; opacity:.75; }
+        .hbtn { background:rgba(255,255,255,.14); color:#fff; border:1px solid rgba(255,255,255,.25); padding:8px 14px; border-radius:10px; font-weight:700; font-size:13px; cursor:pointer; text-decoration:none; }
+        .hbtn.primary { background:#fff; color:var(--navy); }
+        main { max-width:1180px; margin:0 auto; padding:20px 16px 60px; }
+        .stats { display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:12px; margin-bottom:16px; }
+        .stat { background:#fff; border:1px solid var(--line); border-radius:14px; padding:14px 16px; cursor:pointer; }
+        .stat b { display:block; font-size:24px; }
+        .stat span { font-size:11px; font-weight:700; text-transform:uppercase; letter-spacing:.4px; color:var(--muted); }
+        .stat.on { outline:2px solid var(--blue); }
+        .card { background:#fff; border:1px solid var(--line); border-radius:16px; box-shadow:0 6px 20px rgba(15,23,42,.06); overflow:hidden; }
+        .toolbar { display:flex; gap:10px; padding:12px 14px; border-bottom:1px solid var(--line); flex-wrap:wrap; align-items:center; }
+        .toolbar input, .toolbar select { padding:8px 10px; border:1px solid #cbd5e1; border-radius:8px; font:inherit; font-size:13px; }
+        .toolbar input { flex:1; min-width:180px; }
+        table { width:100%; border-collapse:collapse; font-size:13px; }
+        th { text-align:left; font-size:11px; text-transform:uppercase; letter-spacing:.4px; color:var(--muted); padding:10px 14px; background:#f8fafc; border-bottom:1px solid var(--line); }
+        td { padding:12px 14px; border-bottom:1px solid #f1f5f9; vertical-align:top; }
+        tr.row { cursor:pointer; } tr.row:hover td { background:#f8fafc; }
+        .pill { display:inline-block; padding:3px 10px; border-radius:999px; font-size:11px; font-weight:700; white-space:nowrap; }
+        .s-pending { background:#fef3c7; color:#92400e; } .s-approved { background:#dbeafe; color:#1e40af; }
+        .s-in_progress { background:#ede9fe; color:#5b21b6; } .s-done { background:#dcfce7; color:#166534; }
+        .s-rejected { background:#fee2e2; color:#991b1b; }
+        .p-Urgent { color:#dc2626; font-weight:800; } .p-High { color:#ea580c; font-weight:700; } .p-Normal { color:var(--slate); } .p-Low { color:var(--muted); }
+        .empty { padding:40px; text-align:center; color:var(--muted); }
+        .modal { position:fixed; inset:0; background:rgba(15,23,42,.55); display:none; align-items:center; justify-content:center; padding:16px; z-index:50; }
+        .modal.open { display:flex; }
+        .mbox { background:#fff; border-radius:16px; width:100%; max-width:680px; max-height:92vh; display:flex; flex-direction:column; box-shadow:0 20px 50px rgba(0,0,0,.3); }
+        .mhead { background:linear-gradient(135deg,#0f172a,#334155); color:#fff; padding:14px 18px; border-radius:16px 16px 0 0; display:flex; align-items:center; gap:10px; }
+        .mhead h2 { margin:0; font-size:16px; flex:1; }
+        .mhead button { background:none; border:none; color:#fff; font-size:22px; cursor:pointer; }
+        .mbody { padding:16px 18px; overflow:auto; }
+        .mfoot { padding:12px 18px; border-top:1px solid var(--line); display:flex; gap:8px; justify-content:flex-end; flex-wrap:wrap; }
+        label { display:block; font-size:12px; font-weight:700; color:var(--slate); margin:10px 0 4px; }
+        .in { width:100%; padding:9px 11px; border:1.5px solid #cbd5e1; border-radius:10px; font:inherit; font-size:14px; }
+        textarea.in { min-height:120px; resize:vertical; }
+        .grid2 { display:grid; grid-template-columns:1fr 1fr; gap:0 12px; }
+        .btn { padding:9px 16px; border-radius:10px; border:1px solid #cbd5e1; background:#fff; font-weight:700; font-size:13px; cursor:pointer; }
+        .btn.dark { background:var(--navy); color:#fff; border:none; } .btn.green { background:#059669; color:#fff; border:none; }
+        .btn.red { background:#dc2626; color:#fff; border:none; } .btn.purple { background:#6d28d9; color:#fff; border:none; }
+        .meta { display:flex; gap:8px; flex-wrap:wrap; align-items:center; font-size:12px; color:var(--muted); margin-bottom:10px; }
+        .desc { white-space:pre-wrap; background:#f8fafc; border:1px solid var(--line); border-radius:10px; padding:12px; font-size:14px; }
+        .shot { max-width:100%; border:1px solid var(--line); border-radius:10px; margin-top:10px; }
+        .log { margin-top:14px; } .log h4 { margin:0 0 8px; font-size:13px; }
+        .entry { border-left:3px solid #cbd5e1; padding:6px 10px; margin-bottom:8px; font-size:13px; }
+        .entry small { display:block; color:var(--muted); font-size:11px; }
+        .gate { max-width:420px; margin:80px auto; background:#fff; border:1px solid var(--line); border-radius:16px; padding:28px; text-align:center; }
+        @media (max-width:640px) { .grid2 { grid-template-columns:1fr; } .hide-sm { display:none; } }
+    </style>
+</head>
+<body>
+<header>
+    <h1>🛠️ IT Tickets <small>Request a change, report a problem or ask for access — an Executive Admin approves every request</small></h1>
+    <a class="hbtn" href="./">← Binder Book</a>
+    <button class="hbtn primary" id="newBtn" onclick="IT.openNew()" style="display:none;">＋ New Ticket</button>
+</header>
+
+<main id="app">
+    <div class="gate" id="gate">Loading…</div>
+</main>
+
+<!-- New ticket -->
+<div class="modal" id="newModal">
+    <div class="mbox">
+        <div class="mhead"><h2>＋ New Ticket</h2><button onclick="IT.close('newModal')">×</button></div>
+        <div class="mbody">
+            <label for="tTitle">Title *</label>
+            <input class="in" id="tTitle" maxlength="140" placeholder="e.g. Add a Gift Card column to the AMS policy list">
+            <div class="grid2">
+                <div><label for="tType">Request type</label>
+                    <select class="in" id="tType"><option>Change request</option><option>Problem / bug</option><option>New feature</option><option>Access / login</option><option>Other</option></select></div>
+                <div><label for="tArea">Where in the system</label>
+                    <select class="in" id="tArea"><option>Binder Book</option><option>AMS</option><option>Daily Sales Entry</option><option>Commissions</option><option>Reports</option><option>Max AI</option><option>Prospects</option><option>Renewals</option><option>Other</option></select></div>
+                <div><label for="tPriority">Priority</label>
+                    <select class="in" id="tPriority"><option>Low</option><option selected>Normal</option><option>High</option><option>Urgent</option></select></div>
+                <div><label for="tShot">Screenshot (optional)</label>
+                    <input class="in" id="tShot" type="file" accept="image/*"></div>
+            </div>
+            <label for="tDesc">Describe what you need *</label>
+            <textarea class="in" id="tDesc" placeholder="What should change, where, and why? If something is broken, what did you do and what happened?"></textarea>
+            <div id="newMsg" style="font-size:12px;color:#dc2626;margin-top:8px;"></div>
+        </div>
+        <div class="mfoot">
+            <button class="btn" onclick="IT.close('newModal')">Cancel</button>
+            <button class="btn dark" id="submitBtn" onclick="IT.submit()">Submit for approval</button>
+        </div>
+    </div>
+</div>
+
+<!-- Ticket detail -->
+<div class="modal" id="viewModal">
+    <div class="mbox">
+        <div class="mhead"><h2 id="vTitle">Ticket</h2><button onclick="IT.close('viewModal')">×</button></div>
+        <div class="mbody" id="vBody"></div>
+        <div class="mfoot" id="vFoot"></div>
+    </div>
+</div>
+
+<script>
+(function () {
+    'use strict';
+    var KEY = 'itTickets';
+    var STATUS = { pending: 'Waiting approval', approved: 'Approved', in_progress: 'In progress', done: 'Done', rejected: 'Rejected' };
+    var tickets = {}, filter = 'open', me = null, exec = false, viewing = null;
+    var A = function () { return window.UIBAuth; };
+    var esc = function (s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); };
+    var $ = function (id) { return document.getElementById(id); };
+    var fmt = function (iso) { try { return new Date(iso).toLocaleString('en-US', { month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit' }); } catch (e) { return iso || ''; } };
+
+    function rest() { return A().SUPABASE_URL + '/rest/v1/app_store'; }
+    function headers() {
+        var h = { apikey: A().SUPABASE_ANON, 'Content-Type': 'application/json' };
+        var t = A().token(); h.Authorization = 'Bearer ' + (t || A().SUPABASE_ANON);
+        return h;
+    }
+    function fresh() { return Promise.resolve(A().ensureFresh ? A().ensureFresh() : null).catch(function () {}); }
+    function readCloud() {
+        return fresh().then(function () { return fetch(rest() + '?select=value&key=eq.' + KEY, { headers: headers() })
+            .then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
+            .then(function (rows) { var v = rows.length ? rows[0].value : null; return (v && typeof v === 'object' && !Array.isArray(v)) ? v : {}; }); });
+    }
+    // Merge per ticket: the newer updatedAt wins, so two people saving at once never wipe each other.
+    function merge(a, b) {
+        var out = Object.assign({}, a);
+        Object.keys(b || {}).forEach(function (k) { if (!out[k] || String(b[k].updatedAt || '') > String(out[k].updatedAt || '')) out[k] = b[k]; });
+        return out;
+    }
+    function saveTicket(t) {
+        t.updatedAt = new Date().toISOString();
+        return readCloud().then(function (cloud) {
+            var o = {}; o[t.id] = t;
+            var merged = merge(cloud, o);
+            return fetch(rest(), {
+                method: 'POST',
+                headers: Object.assign(headers(), { Prefer: 'resolution=merge-duplicates' }),
+                body: JSON.stringify([{ key: KEY, value: merged, updated_at: new Date().toISOString() }])
+            }).then(function (r) {
+                if (!r.ok) throw new Error('Could not save (HTTP ' + r.status + ')');
+                tickets = merged;
+                try { localStorage.setItem('itTicketsCache', JSON.stringify(merged)); } catch (e) {}
+            });
+        });
+    }
+
+    function myName() {
+        var u = me || {}; var known = A().KNOWN_AGENTS || {};
+        return u.name || u.agentName || known[String(u.email || '').toLowerCase()] || u.email || 'Unknown';
+    }
+    function visible() {
+        return Object.keys(tickets).map(function (k) { return tickets[k]; })
+            .filter(function (t) { return t && !t._deleted && (exec || String(t.byEmail || '').toLowerCase() === String(me.email || '').toLowerCase()); })
+            .sort(function (a, b) { return String(b.createdAt).localeCompare(String(a.createdAt)); });
+    }
+
+    function render() {
+        var all = visible();
+        var count = function (s) { return all.filter(function (t) { return s === 'open' ? (t.status !== 'done' && t.status !== 'rejected') : t.status === s; }).length; };
+        var q = ($('q') && $('q').value || '').toLowerCase();
+        var list = all.filter(function (t) {
+            if (filter === 'open' && (t.status === 'done' || t.status === 'rejected')) return false;
+            if (filter !== 'open' && filter !== 'all' && t.status !== filter) return false;
+            if (q && (t.title + ' ' + t.desc + ' ' + t.by + ' ' + t.area + ' #' + t.num).toLowerCase().indexOf(q) === -1) return false;
+            return true;
+        });
+        var stat = function (key, label, n) { return '<div class="stat' + (filter === key ? ' on' : '') + '" onclick="IT.filter(\'' + key + '\')"><span>' + label + '</span><b>' + n + '</b></div>'; };
+        var rows = list.map(function (t) {
+            return '<tr class="row" onclick="IT.view(\'' + t.id + '\')">' +
+                '<td style="color:var(--muted);">#' + esc(t.num) + '</td>' +
+                '<td><b>' + esc(t.title) + '</b><div style="font-size:12px;color:var(--muted);">' + esc(t.type) + ' · ' + esc(t.area) + '</div></td>' +
+                (exec ? '<td class="hide-sm">' + esc(t.by) + '</td>' : '') +
+                '<td class="p-' + esc(t.priority) + '">' + esc(t.priority) + '</td>' +
+                '<td><span class="pill s-' + esc(t.status) + '">' + esc(STATUS[t.status] || t.status) + '</span></td>' +
+                '<td class="hide-sm" style="color:var(--muted);white-space:nowrap;">' + esc(fmt(t.createdAt)) + '</td></tr>';
+        }).join('');
+        $('app').innerHTML =
+            (exec ? '<div style="background:#eff6ff;border:1px solid #bfdbfe;color:#1e3a8a;border-radius:12px;padding:10px 14px;font-size:13px;margin-bottom:14px;">You are an Executive Admin: you see every employee\'s tickets and can approve or reject them.</div>' : '') +
+            '<div class="stats">' + stat('pending', 'Waiting approval', count('pending')) + stat('approved', 'Approved', count('approved')) +
+            stat('in_progress', 'In progress', count('in_progress')) + stat('done', 'Done', count('done')) + stat('rejected', 'Rejected', count('rejected')) +
+            stat('open', 'All open', count('open')) + '</div>' +
+            '<div class="card"><div class="toolbar"><input id="q" placeholder="Search tickets…" oninput="IT.render()" value="' + esc(q) + '">' +
+            '<button class="btn" onclick="IT.filter(\'all\')">Show all</button><button class="btn" onclick="IT.reload()">↻ Refresh</button></div>' +
+            (list.length ? '<table><thead><tr><th>#</th><th>Request</th>' + (exec ? '<th class="hide-sm">From</th>' : '') + '<th>Priority</th><th>Status</th><th class="hide-sm">Created</th></tr></thead><tbody>' + rows + '</tbody></table>'
+                : '<div class="empty">No tickets here yet.' + (filter === 'open' ? ' Click <b>＋ New Ticket</b> to send a request.' : '') + '</div>') + '</div>';
+        var input = $('q'); if (input && q) { input.focus(); input.setSelectionRange(q.length, q.length); }
+    }
+
+    function openNew() {
+        ['tTitle', 'tDesc'].forEach(function (id) { $(id).value = ''; }); $('tShot').value = ''; $('newMsg').textContent = '';
+        $('newModal').classList.add('open'); setTimeout(function () { $('tTitle').focus(); }, 50);
+    }
+    function close(id) { $(id).classList.remove('open'); }
+
+    // Shrink a screenshot so a ticket stays small in shared storage.
+    function readShot(file) {
+        return new Promise(function (res) {
+            if (!file) return res('');
+            var img = new Image(), url = URL.createObjectURL(file);
+            img.onload = function () {
+                var s = Math.min(1, 1100 / Math.max(img.width, img.height)), c = document.createElement('canvas');
+                c.width = Math.round(img.width * s); c.height = Math.round(img.height * s);
+                c.getContext('2d').drawImage(img, 0, 0, c.width, c.height); URL.revokeObjectURL(url);
+                res(c.toDataURL('image/jpeg', 0.7));
+            };
+            img.onerror = function () { res(''); }; img.src = url;
+        });
+    }
+
+    function submit() {
+        var title = $('tTitle').value.trim(), desc = $('tDesc').value.trim();
+        if (!title || !desc) { $('newMsg').textContent = 'Please fill in the title and the description.'; return; }
+        var btn = $('submitBtn'); btn.disabled = true; btn.textContent = 'Submitting…';
+        readShot($('tShot').files[0]).then(function (shot) {
+            var nums = Object.keys(tickets).map(function (k) { return +tickets[k].num || 0; });
+            var now = new Date().toISOString();
+            var t = { id: 'T' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), num: (nums.length ? Math.max.apply(null, nums) : 1000) + 1,
+                title: title, desc: desc, type: $('tType').value, area: $('tArea').value, priority: $('tPriority').value, shot: shot,
+                status: 'pending', by: myName(), byEmail: String(me.email || '').toLowerCase(), createdAt: now, seenByAdmin: false,
+                log: [{ at: now, by: myName(), text: 'Ticket created' }] };
+            return saveTicket(t).then(function () {
+                if (window.UIBAudit && UIBAudit.log) try { UIBAudit.log('it_ticket_created', '#' + t.num + ' ' + title); } catch (e) {}
+                close('newModal'); filter = 'open'; render(); view(t.id);
+            });
+        }).catch(function (e) { $('newMsg').textContent = e.message || String(e); })
+          .then(function () { btn.disabled = false; btn.textContent = 'Submit for approval'; });
+    }
+
+    function view(id) {
+        var t = tickets[id]; if (!t) return; viewing = id;
+        $('vTitle').textContent = '#' + t.num + ' · ' + t.title;
+        $('vBody').innerHTML =
+            '<div class="meta"><span class="pill s-' + esc(t.status) + '">' + esc(STATUS[t.status]) + '</span>' +
+            '<span class="p-' + esc(t.priority) + '">' + esc(t.priority) + ' priority</span><span>· ' + esc(t.type) + ' · ' + esc(t.area) + '</span>' +
+            '<span>· from <b>' + esc(t.by) + '</b>, ' + esc(fmt(t.createdAt)) + '</span></div>' +
+            '<div class="desc">' + esc(t.desc) + '</div>' +
+            (t.shot ? '<img class="shot" src="' + t.shot + '" alt="Screenshot">' : '') +
+            '<div class="log"><h4>Activity</h4>' + (t.log || []).map(function (l) {
+                return '<div class="entry">' + esc(l.text) + '<small>' + esc(l.by) + ' · ' + esc(fmt(l.at)) + '</small></div>';
+            }).join('') + '</div>' +
+            '<label for="vNote">Add a comment</label><textarea class="in" id="vNote" style="min-height:70px;" placeholder="' + (exec ? 'Reply to the employee, or note why you approved or rejected…' : 'Add more detail…') + '"></textarea>';
+        var b = function (cls, label, fn) { return '<button class="btn ' + cls + '" onclick="IT.' + fn + '">' + label + '</button>'; };
+        var foot = b('', 'Comment', "act('comment')");
+        if (exec) {
+            if (t.status === 'pending') foot += b('red', '✕ Reject', "act('rejected')") + b('green', '✓ Approve', "act('approved')");
+            if (t.status === 'approved') foot += b('purple', 'Start work', "act('in_progress')") + b('green', 'Mark done', "act('done')");
+            if (t.status === 'in_progress') foot += b('green', 'Mark done', "act('done')");
+            if (t.status === 'done' || t.status === 'rejected') foot += b('', 'Reopen', "act('pending')");
+        }
+        $('vFoot').innerHTML = foot;
+        $('viewModal').classList.add('open');
+        if (exec && !t.seenByAdmin) { t.seenByAdmin = true; saveTicket(t).catch(function () {}); }
+    }
+
+    function act(next) {
+        var t = tickets[viewing]; if (!t) return;
+        var note = ($('vNote').value || '').trim();
+        if (next === 'comment' && !note) { $('vNote').focus(); return; }
+        if (next === 'rejected' && !note) { alert('Please add a short reason in the comment box so the employee knows why.'); $('vNote').focus(); return; }
+        if (next !== 'comment' && !exec) return;
+        var now = new Date().toISOString();
+        t.log = t.log || [];
+        if (next !== 'comment') { t.status = next; t.log.push({ at: now, by: myName(), text: 'Status → ' + STATUS[next] + (note ? ': ' + note : '') }); }
+        else t.log.push({ at: now, by: myName(), text: '💬 ' + note });
+        if (!exec) t.seenByAdmin = false;   // the admin gets a fresh alert on an employee's reply
+        saveTicket(t).then(function () {
+            if (window.UIBAudit && UIBAudit.log && next !== 'comment') try { UIBAudit.log('it_ticket_' + next, '#' + t.num + ' ' + t.title); } catch (e) {}
+            render(); view(t.id);
+        }).catch(function (e) { alert(e.message || e); });
+    }
+
+    function reload() {
+        return readCloud().then(function (v) { tickets = v; render(); }).catch(function () {
+            try { tickets = JSON.parse(localStorage.getItem('itTicketsCache') || '{}'); } catch (e) { tickets = {}; }
+            render();
+        });
+    }
+
+    window.IT = { openNew: openNew, close: close, submit: submit, view: view, act: act, render: render, reload: reload,
+                  filter: function (f) { filter = f; render(); } };
+
+    function boot() {
+        if (!A() || !A().isSignedIn() || !A().user()) {
+            $('gate').innerHTML = '<h2 style="margin-top:0;">Please sign in</h2><p style="color:var(--muted);">Sign in to the Binder Book first, then come back to IT Tickets.</p><a class="btn dark" href="./" style="text-decoration:none;display:inline-block;">Go to sign in</a>';
+            return;
+        }
+        me = A().user(); exec = !!(A().isExecutive && A().isExecutive());
+        $('newBtn').style.display = '';
+        if (/[?&]new=1/.test(location.search)) setTimeout(openNew, 300);
+        reload();
+        setInterval(reload, 60000);
+    }
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot); else boot();
+})();
+</script>
+</body>
+</html>
