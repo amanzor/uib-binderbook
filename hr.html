@@ -124,8 +124,22 @@
     // ── Storage: the admin-only hr_store table ─────────────────────────
     function rest() { return A().SUPABASE_URL + '/rest/v1/hr_store'; }
     function hdr(extra) { return Object.assign({ apikey: A().SUPABASE_ANON, Authorization: 'Bearer ' + A().token(), 'Content-Type': 'application/json' }, extra || {}); }
+    // Refresh the sign-in before talking to the database, and retry once if it
+    // still says the pass expired, so an old session never reads as "denied".
+    function fresh() { return Promise.resolve(A().ensureFresh ? A().ensureFresh() : null).catch(function () {}); }
+    function call(url, opts) {
+        return fresh().then(function () {
+            var o = Object.assign({}, opts || {}); o.headers = hdr(opts && opts.extra);
+            return fetch(url, o).then(function (r) {
+                if (r.status !== 401) return r;
+                return Promise.resolve(A().refresh ? A().refresh() : null).then(function () { o.headers = hdr(opts && opts.extra); return fetch(url, o); });
+            });
+        });
+    }
+    var lastErr = '';
     function load() {
-        return fetch(rest() + '?select=key,value', { headers: hdr() }).then(function (r) {
+        return call(rest() + '?select=key,value').then(function (r) {
+            if (!r.ok) r.clone().text().then(function (t) { lastErr = 'HTTP ' + r.status + ' ' + t.slice(0, 200); });
             if (r.status === 404 || r.status === 400) throw { setup: true };
             if (r.status === 401 || r.status === 403) throw { denied: true };
             if (!r.ok) throw new Error('HTTP ' + r.status);
@@ -137,12 +151,12 @@
     }
     function put(kind, obj) {
         obj.updatedAt = new Date().toISOString(); obj.updatedBy = myName();
-        return fetch(rest(), { method: 'POST', headers: hdr({ Prefer: 'resolution=merge-duplicates' }),
+        return call(rest(), { method: 'POST', extra: { Prefer: 'resolution=merge-duplicates' },
             body: JSON.stringify([{ key: kind + ':' + obj.id, value: obj, updated_at: obj.updatedAt, updated_by: me.email }]) })
             .then(function (r) { if (!r.ok) throw new Error('Could not save (HTTP ' + r.status + ')'); data[kind][obj.id] = obj; });
     }
     function del(kind, id) {
-        return fetch(rest() + '?key=eq.' + encodeURIComponent(kind + ':' + id), { method: 'DELETE', headers: hdr() })
+        return call(rest() + '?key=eq.' + encodeURIComponent(kind + ':' + id), { method: 'DELETE' })
             .then(function (r) { if (!r.ok) throw new Error('Could not delete (HTTP ' + r.status + ')'); delete data[kind][id]; });
     }
     function audit(action, detail) {
@@ -534,7 +548,7 @@
             ready = true; $('nav').style.display = ''; $('addEmpBtn').style.display = ''; render();
         }).catch(function (err) {
             if (err && err.setup) return gate('<h2 style="margin-top:0;">One-time setup needed</h2><p class="note">The secure HR table hasn\'t been created in the database yet. Run <b>supabase/hr_store.sql</b> in Supabase → SQL Editor, then reload this page.</p>');
-            if (err && err.denied) return gate('<h2 style="margin-top:0;">🔒 Access denied</h2><p class="note">The database refused your account. Only Admins and Executive Admins can open HR records. Try signing out and back in.</p>');
+            if (err && err.denied) return gate('<h2 style="margin-top:0;">🔒 Access denied</h2><p class="note">The database refused your account. Only Admins and Executive Admins can open HR records. Try signing out of the Binder Book and back in.</p><p class="note" style="font-size:11px;">Signed in as ' + esc(me.email) + '</p>');
             gate('<h2 style="margin-top:0;">Could not load HR</h2><p class="note">' + esc(err && err.message || err) + '</p><button class="btn" onclick="location.reload()">Try again</button>');
         });
     }
