@@ -1549,6 +1549,7 @@
                         <button class="btn-sm" onclick="sessionStorage.setItem('uibCurrentUser', currentUser || ''); window.location.href='./healthentry';" style="background:linear-gradient(to right,#be123c 0%,#e11d48 60%,#fb7185 100%);color:#fff;border:none;"><i data-lucide="heart-pulse"></i> New Health Entry</button>
                         <button class="btn-sm" onclick="openNewProspectModal()" style="background:linear-gradient(to right,#6d28d9 0%,#7c3aed 60%,#a78bfa 100%);color:#fff;border:none;"><i data-lucide="user-plus"></i> New Prospect</button>
                         <button class="btn-sm" id="itTicketBtn" onclick="window.location.href='./it';" style="position:relative;background:linear-gradient(to right,#0f172a 0%,#334155 60%,#64748b 100%);color:#fff;border:none;"><i data-lucide="life-buoy"></i> New Ticket<span id="itTicketBadge" style="display:none;position:absolute;top:-7px;right:-7px;background:#dc2626;color:#fff;border-radius:999px;font-size:10px;font-weight:800;min-width:18px;height:18px;line-height:18px;padding:0 5px;box-shadow:0 0 0 2px #fff;"></span></button>
+                        <button class="btn-sm" id="hrBtn" onclick="window.location.href='./hr';" style="display:none;background:linear-gradient(to right,#042f2e 0%,#0f766e 60%,#14b8a6 100%);color:#fff;border:none;"><i data-lucide="users-round"></i> Human Resources</button>
                     </div>
                     <button class="btn-danger btn-sm nav-logout" onclick="logout()" style="margin-left:0;"><i data-lucide="log-out"></i> Logout</button>
                     <div class="nav-groups">
@@ -4063,8 +4064,10 @@
             }
         }).catch(function () {});
     }
+    function showHr() { var b = document.getElementById('hrBtn'); var A = window.UIBAuth; if (b) b.style.display = (A && A.isSignedIn && A.isSignedIn() && A.isAdmin && A.isAdmin()) ? '' : 'none'; }
     setTimeout(check, 4000);
     setInterval(check, 120000);
+    setInterval(showHr, 3000); setTimeout(showHr, 800);
 })();
 </script>
 </body>

@@ -1,0 +1,545 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>UIB Human Resources</title>
+    <script src="uib-config.js?v=20261022a"></script>
+    <script src="uib-auth.js?v=20261113m"></script>
+    <script src="uib-audit.js?v=20261013j"></script>
+    <link rel="icon" type="image/x-icon" href="/favicon.ico?v=20261110a">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <style>
+        :root { --navy:#0f172a; --slate:#334155; --line:#e2e8f0; --bg:#f1f5f9; --muted:#64748b; --blue:#1d4ed8; --teal:#0f766e; }
+        * { box-sizing:border-box; }
+        body { margin:0; font-family:Inter, system-ui, sans-serif; background:var(--bg); color:var(--navy); }
+        header { background:linear-gradient(135deg,#042f2e,#0f766e 60%,#14b8a6); color:#fff; padding:18px 24px; display:flex; align-items:center; gap:12px; flex-wrap:wrap; }
+        header h1 { margin:0; font-size:20px; font-weight:800; flex:1; }
+        header small { display:block; font-weight:500; font-size:12px; opacity:.8; }
+        .hbtn { background:rgba(255,255,255,.14); color:#fff; border:1px solid rgba(255,255,255,.3); padding:8px 14px; border-radius:10px; font-weight:700; font-size:13px; cursor:pointer; text-decoration:none; }
+        .hbtn.primary { background:#fff; color:var(--teal); }
+        nav { background:#fff; border-bottom:1px solid var(--line); display:flex; gap:2px; padding:0 16px; overflow-x:auto; }
+        nav button { background:none; border:none; padding:13px 14px; font:inherit; font-size:13px; font-weight:600; color:var(--muted); cursor:pointer; border-bottom:2.5px solid transparent; white-space:nowrap; }
+        nav button.on { color:var(--teal); border-bottom-color:var(--teal); }
+        nav .cnt { background:#dc2626; color:#fff; border-radius:999px; font-size:10px; padding:1px 6px; margin-left:4px; }
+        main { max-width:1240px; margin:0 auto; padding:20px 16px 60px; }
+        .grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(170px,1fr)); gap:12px; margin-bottom:16px; }
+        .stat { background:#fff; border:1px solid var(--line); border-radius:14px; padding:14px 16px; }
+        .stat b { display:block; font-size:26px; margin-top:2px; }
+        .stat span { font-size:11px; font-weight:700; text-transform:uppercase; letter-spacing:.4px; color:var(--muted); }
+        .two { display:grid; grid-template-columns:1fr 1fr; gap:16px; }
+        .card { background:#fff; border:1px solid var(--line); border-radius:16px; box-shadow:0 6px 20px rgba(15,23,42,.05); overflow:hidden; margin-bottom:16px; }
+        .card h3 { margin:0; padding:12px 16px; font-size:14px; border-bottom:1px solid var(--line); display:flex; align-items:center; gap:8px; }
+        .card h3 .sp { flex:1; }
+        .toolbar { display:flex; gap:8px; padding:12px 14px; border-bottom:1px solid var(--line); flex-wrap:wrap; align-items:center; }
+        .toolbar input, .toolbar select { padding:8px 10px; border:1px solid #cbd5e1; border-radius:8px; font:inherit; font-size:13px; }
+        .toolbar input { flex:1; min-width:180px; }
+        table { width:100%; border-collapse:collapse; font-size:13px; }
+        th { text-align:left; font-size:11px; text-transform:uppercase; letter-spacing:.4px; color:var(--muted); padding:9px 14px; background:#f8fafc; border-bottom:1px solid var(--line); }
+        td { padding:10px 14px; border-bottom:1px solid #f1f5f9; vertical-align:middle; }
+        tr.row { cursor:pointer; } tr.row:hover td { background:#f8fafc; }
+        .pill { display:inline-block; padding:3px 10px; border-radius:999px; font-size:11px; font-weight:700; white-space:nowrap; }
+        .g { background:#dcfce7; color:#166534; } .y { background:#fef3c7; color:#92400e; } .r { background:#fee2e2; color:#991b1b; }
+        .b { background:#dbeafe; color:#1e40af; } .gr { background:#f1f5f9; color:#475569; } .p { background:#ede9fe; color:#5b21b6; }
+        .empty { padding:28px; text-align:center; color:var(--muted); font-size:13px; }
+        .li { padding:10px 16px; border-bottom:1px solid #f1f5f9; font-size:13px; display:flex; gap:10px; align-items:center; }
+        .li:last-child { border-bottom:none; } .li .sp { flex:1; }
+        .avatar { width:32px; height:32px; border-radius:50%; background:#ccfbf1; color:var(--teal); display:flex; align-items:center; justify-content:center; font-weight:800; font-size:12px; flex-shrink:0; }
+        .modal { position:fixed; inset:0; background:rgba(15,23,42,.55); display:none; align-items:center; justify-content:center; padding:16px; z-index:50; }
+        .modal.open { display:flex; }
+        .mbox { background:#fff; border-radius:16px; width:100%; max-width:860px; max-height:94vh; display:flex; flex-direction:column; box-shadow:0 20px 50px rgba(0,0,0,.3); }
+        .mbox.sm { max-width:560px; }
+        .mhead { background:linear-gradient(135deg,#042f2e,#0f766e); color:#fff; padding:14px 18px; border-radius:16px 16px 0 0; display:flex; align-items:center; gap:10px; }
+        .mhead h2 { margin:0; font-size:16px; flex:1; } .mhead button { background:none; border:none; color:#fff; font-size:22px; cursor:pointer; }
+        .mtabs { display:flex; gap:2px; border-bottom:1px solid var(--line); padding:0 12px; overflow-x:auto; }
+        .mtabs button { background:none; border:none; padding:10px 12px; font:inherit; font-size:12.5px; font-weight:600; color:var(--muted); cursor:pointer; border-bottom:2px solid transparent; white-space:nowrap; }
+        .mtabs button.on { color:var(--teal); border-bottom-color:var(--teal); }
+        .mbody { padding:14px 18px; overflow:auto; flex:1; }
+        .mfoot { padding:12px 18px; border-top:1px solid var(--line); display:flex; gap:8px; justify-content:flex-end; flex-wrap:wrap; align-items:center; }
+        .fg { display:grid; grid-template-columns:repeat(3,1fr); gap:0 12px; }
+        .fg .w2 { grid-column:span 2; } .fg .w3 { grid-column:span 3; }
+        label { display:block; font-size:11.5px; font-weight:700; color:var(--slate); margin:10px 0 4px; }
+        .in { width:100%; padding:8px 10px; border:1.5px solid #cbd5e1; border-radius:9px; font:inherit; font-size:13.5px; background:#fff; }
+        textarea.in { min-height:80px; resize:vertical; }
+        h4.sec { margin:16px 0 2px; font-size:12px; text-transform:uppercase; letter-spacing:.5px; color:var(--teal); }
+        .btn { padding:8px 14px; border-radius:9px; border:1px solid #cbd5e1; background:#fff; font-weight:700; font-size:13px; cursor:pointer; }
+        .btn.dark { background:var(--navy); color:#fff; border:none; } .btn.teal { background:var(--teal); color:#fff; border:none; }
+        .btn.green { background:#059669; color:#fff; border:none; } .btn.red { background:#dc2626; color:#fff; border:none; }
+        .btn.sm { padding:5px 10px; font-size:12px; }
+        .chk { display:flex; align-items:center; gap:10px; padding:9px 0; border-bottom:1px solid #f1f5f9; font-size:13px; }
+        .chk input { width:18px; height:18px; accent-color:var(--teal); } .chk .sp { flex:1; } .chk small { color:var(--muted); }
+        .bar { height:8px; background:#e2e8f0; border-radius:99px; overflow:hidden; } .bar i { display:block; height:100%; background:var(--teal); }
+        .gate { max-width:460px; margin:80px auto; background:#fff; border:1px solid var(--line); border-radius:16px; padding:28px; text-align:center; }
+        .note { font-size:12px; color:var(--muted); }
+        .mask { font-family:monospace; letter-spacing:1px; }
+        @media (max-width:760px) { .two { grid-template-columns:1fr; } .fg { grid-template-columns:1fr; } .fg .w2, .fg .w3 { grid-column:span 1; } .hide-sm { display:none; } }
+    </style>
+</head>
+<body>
+<header>
+    <h1>👥 Human Resources <small>Employees, time off, licensing &amp; compliance, onboarding and reviews · Admins only</small></h1>
+    <a class="hbtn" href="./">← Binder Book</a>
+    <button class="hbtn primary" id="addEmpBtn" style="display:none;" onclick="HR.editEmp()">＋ Add Employee</button>
+</header>
+<nav id="nav" style="display:none;"></nav>
+<main id="app"><div class="gate">Loading…</div></main>
+
+<div class="modal" id="m1"><div class="mbox" id="m1box"><div class="mhead"><h2 id="m1t"></h2><button onclick="HR.close('m1')">×</button></div><div id="m1tabs"></div><div class="mbody" id="m1b"></div><div class="mfoot" id="m1f"></div></div></div>
+<div class="modal" id="m2"><div class="mbox sm"><div class="mhead"><h2 id="m2t"></h2><button onclick="HR.close('m2')">×</button></div><div class="mbody" id="m2b"></div><div class="mfoot" id="m2f"></div></div></div>
+
+<script>
+(function () {
+    'use strict';
+    var A = function () { return window.UIBAuth; };
+    var $ = function (id) { return document.getElementById(id); };
+    var esc = function (s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); };
+    var today = function () { return new Date().toISOString().slice(0, 10); };
+    var uid = function () { return Date.now().toString(36) + Math.random().toString(36).slice(2, 7); };
+    var money = function (v) { var n = parseFloat(v); return isFinite(n) ? '$' + n.toLocaleString('en-US', { maximumFractionDigits: 2 }) : '—'; };
+    var dfmt = function (d) { if (!d) return '—'; var x = new Date(d + 'T12:00:00'); return isNaN(x) ? d : x.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }); };
+    var daysUntil = function (d) { if (!d) return null; return Math.round((new Date(d + 'T12:00:00') - new Date(today() + 'T12:00:00')) / 864e5); };
+
+    var LOCATIONS = ['Hialeah Office', 'Doral Office', 'Boca Raton', 'Remote'];
+    var DEPTS = ['Sales', 'Personal Lines', 'Commercial Lines', 'Health & Life', 'Customer Service', 'Accounting', 'Marketing', 'Management', 'IT'];
+    var LICENSE_TYPES = ['2-20 General Lines (P&C)', '4-40 Customer Rep', '2-15 Life, Health & Annuity', '2-40 Health', '4-40 Personal Lines', 'Adjuster', 'Other'];
+    var PTO_TYPES = ['Vacation', 'Sick', 'Personal', 'Bereavement', 'Jury duty', 'Unpaid'];
+    var REVIEW_TYPES = ['Annual review', '90-day review', 'Commendation', 'Coaching note', 'Verbal warning', 'Written warning', 'Final warning'];
+    var ONBOARD = [
+        ['offer', 'Signed offer letter'], ['i9', 'Form I-9 (identity & work eligibility) — within 3 days'], ['w4', 'Form W-4 (federal tax withholding)'],
+        ['deposit', 'Direct deposit form'], ['handbook', 'Employee handbook acknowledgment'], ['nda', 'Confidentiality / NDA & privacy (GLBA) training'],
+        ['license', 'Insurance license verified (FL DFS / NIPR)'], ['appoint', 'Carrier appointments submitted'], ['eo', 'Added to agency E&O'],
+        ['background', 'Background check'], ['emergency', 'Emergency contact on file'], ['accounts', 'Binder Book / AMS login created'],
+        ['email', 'Company email & phone set up'], ['training', 'First-week training completed']
+    ];
+    var OFFBOARD = [
+        ['notice', 'Resignation / termination letter on file'], ['access', 'Binder Book / AMS login disabled'], ['email', 'Email forwarded / disabled'],
+        ['equipment', 'Equipment & keys returned'], ['appoint', 'Carrier appointments terminated'], ['book', 'Clients reassigned to another agent'],
+        ['paycheck', 'Final paycheck processed (incl. owed commissions)'], ['cobra', 'Benefits / COBRA notice sent'], ['exit', 'Exit interview']
+    ];
+
+    var data = { emp: {}, pto: {}, rev: {}, log: {} };
+    var tab = 'dash', me = null, exec = false, empTab = 'profile', editing = null, ready = false;
+
+    // ── Storage: the admin-only hr_store table ─────────────────────────
+    function rest() { return A().SUPABASE_URL + '/rest/v1/hr_store'; }
+    function hdr(extra) { return Object.assign({ apikey: A().SUPABASE_ANON, Authorization: 'Bearer ' + A().token(), 'Content-Type': 'application/json' }, extra || {}); }
+    function load() {
+        return fetch(rest() + '?select=key,value', { headers: hdr() }).then(function (r) {
+            if (r.status === 404 || r.status === 400) throw { setup: true };
+            if (r.status === 401 || r.status === 403) throw { denied: true };
+            if (!r.ok) throw new Error('HTTP ' + r.status);
+            return r.json();
+        }).then(function (rows) {
+            data = { emp: {}, pto: {}, rev: {}, log: {} };
+            rows.forEach(function (row) { var p = row.key.split(':'); if (data[p[0]]) data[p[0]][p.slice(1).join(':')] = row.value; });
+        });
+    }
+    function put(kind, obj) {
+        obj.updatedAt = new Date().toISOString(); obj.updatedBy = myName();
+        return fetch(rest(), { method: 'POST', headers: hdr({ Prefer: 'resolution=merge-duplicates' }),
+            body: JSON.stringify([{ key: kind + ':' + obj.id, value: obj, updated_at: obj.updatedAt, updated_by: me.email }]) })
+            .then(function (r) { if (!r.ok) throw new Error('Could not save (HTTP ' + r.status + ')'); data[kind][obj.id] = obj; });
+    }
+    function del(kind, id) {
+        return fetch(rest() + '?key=eq.' + encodeURIComponent(kind + ':' + id), { method: 'DELETE', headers: hdr() })
+            .then(function (r) { if (!r.ok) throw new Error('Could not delete (HTTP ' + r.status + ')'); delete data[kind][id]; });
+    }
+    function audit(action, detail) {
+        var e = { id: uid(), at: new Date().toISOString(), by: myName(), action: action, detail: detail || '' };
+        put('log', e).catch(function () {});
+        if (window.UIBAudit && UIBAudit.log) try { UIBAudit.log('hr_' + action.toLowerCase().replace(/\W+/g, '_'), detail); } catch (x) {}
+    }
+    function myName() { var k = A().KNOWN_AGENTS || {}; return (me && (me.name || k[String(me.email).toLowerCase()] || me.email)) || 'Admin'; }
+
+    // ── Helpers ───────────────────────────────────────────────────────
+    function emps() { return Object.keys(data.emp).map(function (k) { return data.emp[k]; }).sort(function (a, b) { return full(a).localeCompare(full(b)); }); }
+    function full(e) { return ((e.preferredName || e.firstName || '') + ' ' + (e.lastName || '')).trim() || '(no name)'; }
+    function initials(e) { return ((e.firstName || '?')[0] + ((e.lastName || '')[0] || '')).toUpperCase(); }
+    function statusPill(s) { return '<span class="pill ' + ({ Active: 'g', 'On leave': 'y', Terminated: 'r', Candidate: 'b' }[s] || 'gr') + '">' + esc(s || 'Active') + '</span>'; }
+    function expPill(d) {
+        var n = daysUntil(d); if (n == null) return '<span class="pill gr">no date</span>';
+        if (n < 0) return '<span class="pill r">expired ' + (-n) + 'd ago</span>';
+        if (n <= 60) return '<span class="pill y">in ' + n + ' days</span>';
+        return '<span class="pill g">' + dfmt(d) + '</span>';
+    }
+    function maskSSN(s) { s = String(s || '').replace(/\D/g, ''); return s ? '•••-••-' + s.slice(-4) : '—'; }
+    function ptoDays(p) { if (!p.start) return 0; if (p.days) return +p.days; var s = new Date(p.start + 'T12:00:00'), e = new Date((p.end || p.start) + 'T12:00:00'), n = 0; for (var d = new Date(s); d <= e; d.setDate(d.getDate() + 1)) { var w = d.getDay(); if (w && w !== 6) n++; } return n; }
+    function ptoUsed(empId, type, year) {
+        return Object.keys(data.pto).map(function (k) { return data.pto[k]; }).filter(function (p) {
+            return p.empId === empId && p.status === 'approved' && (!type || (type === 'Sick' ? p.type === 'Sick' : p.type !== 'Sick' && p.type !== 'Unpaid')) && String(p.start).slice(0, 4) === String(year);
+        }).reduce(function (s, p) { return s + ptoDays(p); }, 0);
+    }
+    // Every dated item that can lapse: licenses, driver's license, E&O, CE deadline.
+    function expirations() {
+        var out = [];
+        emps().filter(function (e) { return e.status !== 'Terminated'; }).forEach(function (e) {
+            (e.licenses || []).forEach(function (l) { if (l.expires) out.push({ e: e, what: (l.type || 'License') + (l.state ? ' (' + l.state + ')' : ''), date: l.expires }); });
+            if (e.dlExp) out.push({ e: e, what: "Driver's license", date: e.dlExp });
+            if (e.eoExp) out.push({ e: e, what: 'E&O coverage', date: e.eoExp });
+            if (e.ceDue) out.push({ e: e, what: 'CE credits due (' + (e.ceHoursDone || 0) + '/' + (e.ceHoursReq || 24) + ' hrs)', date: e.ceDue });
+        });
+        return out.sort(function (a, b) { return a.date.localeCompare(b.date); });
+    }
+    function upcomingDates(field, days) {
+        var t = new Date(today() + 'T12:00:00'), out = [];
+        emps().filter(function (e) { return e.status !== 'Terminated' && e[field]; }).forEach(function (e) {
+            var d = new Date(e[field] + 'T12:00:00'); var n = new Date(t.getFullYear(), d.getMonth(), d.getDate(), 12);
+            if (n < t) n.setFullYear(n.getFullYear() + 1);
+            var diff = Math.round((n - t) / 864e5);
+            if (diff <= days) out.push({ e: e, diff: diff, years: n.getFullYear() - d.getFullYear(), date: n });
+        });
+        return out.sort(function (a, b) { return a.diff - b.diff; });
+    }
+    function onboardPct(e, list, key) { var m = e[key] || {}; return Math.round(100 * list.filter(function (i) { return m[i[0]]; }).length / list.length); }
+
+    // ── Pages ─────────────────────────────────────────────────────────
+    function navRender() {
+        var pend = Object.keys(data.pto).filter(function (k) { return data.pto[k].status === 'pending'; }).length;
+        var exp = expirations().filter(function (x) { return daysUntil(x.date) <= 30; }).length;
+        var t = [['dash', '📊 Dashboard'], ['emp', '👤 Employees'], ['pto', '🌴 Time Off' + (pend ? '<span class="cnt">' + pend + '</span>' : '')],
+                 ['lic', '🪪 Licensing & Compliance' + (exp ? '<span class="cnt">' + exp + '</span>' : '')], ['onb', '✅ Onboarding / Offboarding'],
+                 ['rev', '⭐ Reviews & Notes'], ['rep', '📁 Reports'], ['log', '🕑 Activity Log']];
+        $('nav').innerHTML = t.map(function (x) { return '<button class="' + (tab === x[0] ? 'on' : '') + '" onclick="HR.go(\'' + x[0] + '\')">' + x[1] + '</button>'; }).join('');
+    }
+    function render() {
+        navRender();
+        var f = { dash: dash, emp: empList, pto: ptoPage, lic: licPage, onb: onbPage, rev: revPage, rep: repPage, log: logPage }[tab];
+        $('app').innerHTML = f();
+    }
+
+    function dash() {
+        var list = emps(), act = list.filter(function (e) { return e.status === 'Active' || !e.status; });
+        var leave = list.filter(function (e) { return e.status === 'On leave'; }).length;
+        var pend = Object.keys(data.pto).map(function (k) { return data.pto[k]; }).filter(function (p) { return p.status === 'pending'; });
+        var exps = expirations().filter(function (x) { return daysUntil(x.date) <= 60; });
+        var bdays = upcomingDates('dob', 30), anniv = upcomingDates('hireDate', 30).filter(function (x) { return x.years > 0; });
+        var onb = list.filter(function (e) { return e.status !== 'Terminated' && onboardPct(e, ONBOARD, 'onboarding') < 100; });
+        var outToday = Object.keys(data.pto).map(function (k) { return data.pto[k]; }).filter(function (p) { return p.status === 'approved' && p.start <= today() && (p.end || p.start) >= today(); });
+        var byDept = {}; act.forEach(function (e) { var d = e.department || 'Unassigned'; byDept[d] = (byDept[d] || 0) + 1; });
+        var stat = function (l, v, c) { return '<div class="stat"><span>' + l + '</span><b style="' + (c || '') + '">' + v + '</b></div>'; };
+        var li = function (e, mid, right) { return '<div class="li" style="cursor:pointer;" onclick="HR.openEmp(\'' + e.id + '\')"><div class="avatar">' + esc(initials(e)) + '</div><div class="sp"><b>' + esc(full(e)) + '</b><div class="note">' + mid + '</div></div>' + right + '</div>'; };
+        if (!list.length) return '<div class="card"><div class="empty" style="padding:50px;"><div style="font-size:40px;">👥</div><h3>Welcome to Human Resources</h3><p>Start by adding your employees. You can also import your current agents in one click.</p><button class="btn teal" onclick="HR.importAgents()">Import agents from the Binder Book</button> <button class="btn" onclick="HR.editEmp()">＋ Add an employee</button></div></div>';
+        return '<div class="grid">' + stat('Active employees', act.length) + stat('On leave', leave, leave ? 'color:#b45309' : '') +
+            stat('Time-off requests waiting', pend.length, pend.length ? 'color:#dc2626' : '') + stat('Out today', outToday.length) +
+            stat('Licenses / docs expiring (60d)', exps.length, exps.length ? 'color:#dc2626' : '') + stat('Onboarding not finished', onb.length) + '</div>' +
+            '<div class="two"><div>' +
+            '<div class="card"><h3>🌴 Time off waiting for approval<span class="sp"></span><button class="btn sm" onclick="HR.go(\'pto\')">Open</button></h3>' +
+              (pend.length ? pend.map(function (p) { var e = data.emp[p.empId] || {}; return li(e, esc(p.type) + ' · ' + dfmt(p.start) + (p.end && p.end !== p.start ? ' → ' + dfmt(p.end) : '') + ' · ' + ptoDays(p) + ' day(s)', '<button class="btn sm green" onclick="event.stopPropagation();HR.decidePto(\'' + p.id + '\',\'approved\')">Approve</button><button class="btn sm" onclick="event.stopPropagation();HR.decidePto(\'' + p.id + '\',\'denied\')">Deny</button>'); }).join('') : '<div class="empty">Nothing waiting.</div>') + '</div>' +
+            '<div class="card"><h3>🪪 Expiring in the next 60 days</h3>' + (exps.length ? exps.slice(0, 8).map(function (x) { return li(x.e, esc(x.what), expPill(x.date)); }).join('') : '<div class="empty">Nothing expiring soon.</div>') + '</div>' +
+            '</div><div>' +
+            '<div class="card"><h3>🏖️ Out today</h3>' + (outToday.length ? outToday.map(function (p) { var e = data.emp[p.empId] || {}; return li(e, esc(p.type) + ' until ' + dfmt(p.end || p.start), ''); }).join('') : '<div class="empty">Everyone is in.</div>') + '</div>' +
+            '<div class="card"><h3>🎂 Birthdays &amp; work anniversaries (30 days)</h3>' +
+              ((bdays.length || anniv.length) ? bdays.map(function (x) { return li(x.e, '🎂 Birthday · ' + x.date.toLocaleDateString('en-US', { month: 'short', day: 'numeric' }), '<span class="pill p">' + (x.diff ? 'in ' + x.diff + 'd' : 'today!') + '</span>'); }).join('') +
+                anniv.map(function (x) { return li(x.e, '🎉 ' + x.years + ' year' + (x.years > 1 ? 's' : '') + ' with UIB · ' + x.date.toLocaleDateString('en-US', { month: 'short', day: 'numeric' }), '<span class="pill b">' + (x.diff ? 'in ' + x.diff + 'd' : 'today!') + '</span>'); }).join('') : '<div class="empty">None in the next 30 days.</div>') + '</div>' +
+            '<div class="card"><h3>🏢 Headcount by department</h3>' + Object.keys(byDept).sort().map(function (d) { return '<div class="li"><span class="sp">' + esc(d) + '</span><b>' + byDept[d] + '</b></div>'; }).join('') + '</div>' +
+            '</div></div>';
+    }
+
+    function empList() {
+        var q = ($('eq') && $('eq').value || '').toLowerCase(), st = ($('es') && $('es').value) || 'current', dp = ($('ed') && $('ed').value) || '';
+        var list = emps().filter(function (e) {
+            if (st === 'current' && e.status === 'Terminated') return false;
+            if (st !== 'current' && st !== 'all' && (e.status || 'Active') !== st) return false;
+            if (dp && e.department !== dp) return false;
+            return !q || (full(e) + ' ' + e.email + ' ' + e.jobTitle + ' ' + e.phone + ' ' + e.department).toLowerCase().indexOf(q) !== -1;
+        });
+        return '<div class="card"><div class="toolbar"><input id="eq" placeholder="Search name, title, email, phone…" value="' + esc(q) + '" oninput="HR.render()">' +
+            '<select id="es" onchange="HR.render()">' + [['current', 'Current employees'], ['Active', 'Active'], ['On leave', 'On leave'], ['Candidate', 'Candidates'], ['Terminated', 'Former employees'], ['all', 'Everyone']].map(function (o) { return '<option value="' + o[0] + '"' + (st === o[0] ? ' selected' : '') + '>' + o[1] + '</option>'; }).join('') + '</select>' +
+            '<select id="ed" onchange="HR.render()"><option value="">All departments</option>' + DEPTS.map(function (d) { return '<option' + (dp === d ? ' selected' : '') + '>' + d + '</option>'; }).join('') + '</select>' +
+            '<button class="btn teal" onclick="HR.editEmp()">＋ Add Employee</button><button class="btn" onclick="HR.importAgents()">Import agents</button></div>' +
+            (list.length ? '<table><thead><tr><th>Employee</th><th class="hide-sm">Title / Department</th><th class="hide-sm">Location</th><th class="hide-sm">Hired</th><th>Status</th><th class="hide-sm">Onboarding</th></tr></thead><tbody>' +
+            list.map(function (e) {
+                var pct = onboardPct(e, ONBOARD, 'onboarding');
+                return '<tr class="row" onclick="HR.openEmp(\'' + e.id + '\')"><td><div style="display:flex;gap:10px;align-items:center;"><div class="avatar">' + esc(initials(e)) + '</div><div><b>' + esc(full(e)) + '</b><div class="note">' + esc(e.email || '') + (e.phone ? ' · ' + esc(e.phone) : '') + '</div></div></div></td>' +
+                    '<td class="hide-sm">' + esc(e.jobTitle || '—') + '<div class="note">' + esc(e.department || '') + '</div></td><td class="hide-sm">' + esc(e.location || '—') + '</td><td class="hide-sm">' + dfmt(e.hireDate) + '</td><td>' + statusPill(e.status) + '</td>' +
+                    '<td class="hide-sm" style="min-width:110px;"><div class="bar"><i style="width:' + pct + '%"></i></div><div class="note">' + pct + '%</div></td></tr>';
+            }).join('') + '</tbody></table>' : '<div class="empty">No employees match.</div>') + '</div>';
+    }
+
+    function ptoPage() {
+        var all = Object.keys(data.pto).map(function (k) { return data.pto[k]; }).sort(function (a, b) { return String(b.start).localeCompare(String(a.start)); });
+        var yr = new Date().getFullYear();
+        var bal = emps().filter(function (e) { return e.status !== 'Terminated'; }).map(function (e) {
+            var pa = +e.ptoDays || 0, sa = +e.sickDays || 0, pu = ptoUsed(e.id, 'pto', yr), su = ptoUsed(e.id, 'Sick', yr);
+            return '<tr><td><b>' + esc(full(e)) + '</b></td><td>' + pu + ' / ' + pa + '</td><td><b style="color:' + (pa - pu < 0 ? '#dc2626' : '#059669') + '">' + (pa - pu) + '</b></td><td>' + su + ' / ' + sa + '</td><td><b>' + (sa - su) + '</b></td></tr>';
+        }).join('');
+        var row = function (p) {
+            var e = data.emp[p.empId] || {};
+            return '<tr><td><b>' + esc(full(e)) + '</b></td><td>' + esc(p.type) + '</td><td>' + dfmt(p.start) + (p.end && p.end !== p.start ? ' → ' + dfmt(p.end) : '') + '</td><td>' + ptoDays(p) + '</td>' +
+                '<td class="hide-sm note">' + esc(p.reason || '') + '</td><td><span class="pill ' + ({ pending: 'y', approved: 'g', denied: 'r', cancelled: 'gr' }[p.status]) + '">' + esc(p.status) + '</span>' + (p.decidedBy ? '<div class="note">' + esc(p.decidedBy) + '</div>' : '') + '</td>' +
+                '<td style="white-space:nowrap;">' + (p.status === 'pending' ? '<button class="btn sm green" onclick="HR.decidePto(\'' + p.id + '\',\'approved\')">Approve</button> <button class="btn sm" onclick="HR.decidePto(\'' + p.id + '\',\'denied\')">Deny</button>' :
+                (p.status === 'approved' ? '<button class="btn sm" onclick="HR.decidePto(\'' + p.id + '\',\'cancelled\')">Cancel</button>' : '')) + ' <button class="btn sm" onclick="HR.editPto(\'' + p.id + '\')">Edit</button></td></tr>';
+        };
+        return '<div class="card"><h3>🌴 Time-off requests<span class="sp"></span><button class="btn teal sm" onclick="HR.editPto()">＋ Record time off</button></h3>' +
+            (all.length ? '<table><thead><tr><th>Employee</th><th>Type</th><th>Dates</th><th>Workdays</th><th class="hide-sm">Reason</th><th>Status</th><th></th></tr></thead><tbody>' + all.map(row).join('') + '</tbody></table>' : '<div class="empty">No time off recorded yet.</div>') + '</div>' +
+            '<div class="card"><h3>📊 ' + yr + ' balances <span class="note" style="font-weight:500;">(set each employee\'s yearly days on their profile → Job &amp; Pay)</span></h3>' +
+            (bal ? '<table><thead><tr><th>Employee</th><th>PTO used / allowed</th><th>PTO left</th><th>Sick used / allowed</th><th>Sick left</th></tr></thead><tbody>' + bal + '</tbody></table>' : '<div class="empty">No employees yet.</div>') + '</div>';
+    }
+
+    function licPage() {
+        var list = expirations();
+        var rows = list.map(function (x) {
+            return '<tr class="row" onclick="HR.openEmp(\'' + x.e.id + '\',\'lic\')"><td><b>' + esc(full(x.e)) + '</b></td><td>' + esc(x.what) + '</td><td>' + dfmt(x.date) + '</td><td>' + expPill(x.date) + '</td></tr>';
+        }).join('');
+        var missing = emps().filter(function (e) { return e.status !== 'Terminated' && !(e.licenses || []).length; });
+        return '<div class="card"><h3>🪪 Licenses, driver\'s licenses, E&amp;O and CE deadlines</h3>' +
+            (rows ? '<table><thead><tr><th>Employee</th><th>Item</th><th>Expires / due</th><th>Status</th></tr></thead><tbody>' + rows + '</tbody></table>' : '<div class="empty">Add licenses on each employee\'s profile → Licensing tab.</div>') + '</div>' +
+            '<div class="card"><h3>⚠️ No license on file</h3>' + (missing.length ? missing.map(function (e) { return '<div class="li" style="cursor:pointer;" onclick="HR.openEmp(\'' + e.id + '\',\'lic\')"><div class="avatar">' + esc(initials(e)) + '</div><span class="sp">' + esc(full(e)) + ' <span class="note">· ' + esc(e.jobTitle || '') + '</span></span><span class="pill y">add license</span></div>'; }).join('') : '<div class="empty">Every current employee has a license on file.</div>') + '</div>' +
+            '<p class="note">Florida agents renew every 24 months and need 24 CE hours per renewal (5 of them on law &amp; ethics updates). Verify a license at the Florida DFS licensee search or NIPR.</p>';
+    }
+
+    function onbPage() {
+        var list = emps();
+        var card = function (title, arr, key, filterFn) {
+            var rows = list.filter(filterFn).map(function (e) {
+                var pct = onboardPct(e, arr, key);
+                return '<tr class="row" onclick="HR.openEmp(\'' + e.id + '\',\'' + (key === 'onboarding' ? 'onb' : 'off') + '\')"><td><b>' + esc(full(e)) + '</b><div class="note">' + esc(e.jobTitle || '') + '</div></td><td style="min-width:160px;"><div class="bar"><i style="width:' + pct + '%"></i></div></td><td>' + pct + '%</td><td class="note">' + arr.filter(function (i) { return !(e[key] || {})[i[0]]; }).slice(0, 2).map(function (i) { return esc(i[1]); }).join('; ') + '</td></tr>';
+            }).join('');
+            return '<div class="card"><h3>' + title + '</h3>' + (rows ? '<table><thead><tr><th>Employee</th><th>Progress</th><th></th><th>Next steps</th></tr></thead><tbody>' + rows + '</tbody></table>' : '<div class="empty">Nobody here.</div>') + '</div>';
+        };
+        return card('✅ Onboarding (current employees)', ONBOARD, 'onboarding', function (e) { return e.status !== 'Terminated'; }) +
+               card('👋 Offboarding (former employees)', OFFBOARD, 'offboarding', function (e) { return e.status === 'Terminated'; });
+    }
+
+    function revPage() {
+        var all = Object.keys(data.rev).map(function (k) { return data.rev[k]; }).sort(function (a, b) { return String(b.date).localeCompare(String(a.date)); });
+        var due = emps().filter(function (e) {
+            if (e.status === 'Terminated' || !e.hireDate) return false;
+            var last = all.filter(function (r) { return r.empId === e.id && /review/i.test(r.type); })[0];
+            var base = last ? last.date : e.hireDate; return daysUntil(base) <= -365 || (!last && daysUntil(e.hireDate) <= -90);
+        });
+        return '<div class="card"><h3>⏰ Reviews due<span class="sp"></span><span class="note">90 days after hire, then yearly</span></h3>' + (due.length ? due.map(function (e) { return '<div class="li"><div class="avatar">' + esc(initials(e)) + '</div><span class="sp"><b>' + esc(full(e)) + '</b></span><button class="btn sm teal" onclick="HR.editRev(null,\'' + e.id + '\')">Write review</button></div>'; }).join('') : '<div class="empty">No reviews due.</div>') + '</div>' +
+            '<div class="card"><h3>⭐ Reviews, recognition &amp; disciplinary notes<span class="sp"></span><button class="btn sm teal" onclick="HR.editRev()">＋ Add</button></h3>' +
+            (all.length ? '<table><thead><tr><th>Date</th><th>Employee</th><th>Type</th><th>Rating</th><th class="hide-sm">Summary</th><th></th></tr></thead><tbody>' + all.map(function (r) {
+                var e = data.emp[r.empId] || {}; var warn = /warning/i.test(r.type);
+                return '<tr><td>' + dfmt(r.date) + '</td><td><b>' + esc(full(e)) + '</b></td><td><span class="pill ' + (warn ? 'r' : /commend/i.test(r.type) ? 'g' : 'b') + '">' + esc(r.type) + '</span></td><td>' + (r.rating ? '★'.repeat(+r.rating) + '<span style="color:#cbd5e1">' + '★'.repeat(5 - r.rating) + '</span>' : '—') + '</td><td class="hide-sm note">' + esc(String(r.summary || '').slice(0, 90)) + '</td><td><button class="btn sm" onclick="HR.editRev(\'' + r.id + '\')">Open</button></td></tr>';
+            }).join('') + '</tbody></table>' : '<div class="empty">Nothing recorded yet.</div>') + '</div>';
+    }
+
+    function repPage() {
+        var b = function (k, t, d) { return '<div class="li"><span class="sp"><b>' + t + '</b><div class="note">' + d + '</div></span><button class="btn sm teal" onclick="HR.exportCsv(\'' + k + '\')">⬇ Download CSV</button></div>'; };
+        return '<div class="card"><h3>📁 Reports (opens in Excel)</h3>' +
+            b('roster', 'Employee roster', 'Name, title, department, location, status, hire date, contact info, pay type') +
+            b('contacts', 'Emergency contacts', 'Each employee\'s emergency contact') +
+            b('lic', 'License & compliance report', 'Every license, driver\'s license, E&O and CE date with status') +
+            b('pto', 'Time-off history', 'Every request with dates, days and decision') +
+            b('bal', 'Time-off balances (' + new Date().getFullYear() + ')', 'Used and remaining PTO and sick days') +
+            b('rev', 'Reviews & notes', 'Reviews, commendations and warnings') +
+            b('pay', 'Compensation (sensitive)', 'Pay type, rate and commission split for current employees') + '</div>' +
+            '<p class="note">Downloads never include Social Security numbers.</p>';
+    }
+
+    function logPage() {
+        var all = Object.keys(data.log).map(function (k) { return data.log[k]; }).sort(function (a, b) { return String(b.at).localeCompare(String(a.at)); }).slice(0, 300);
+        return '<div class="card"><h3>🕑 Who changed what (latest 300)</h3>' + (all.length ? '<table><thead><tr><th>When</th><th>Who</th><th>Action</th><th>Details</th></tr></thead><tbody>' + all.map(function (l) {
+            return '<tr><td style="white-space:nowrap;">' + esc(new Date(l.at).toLocaleString('en-US')) + '</td><td>' + esc(l.by) + '</td><td>' + esc(l.action) + '</td><td class="note">' + esc(l.detail) + '</td></tr>';
+        }).join('') + '</tbody></table>' : '<div class="empty">No activity yet.</div>') + '</div>';
+    }
+
+    // ── Employee profile ──────────────────────────────────────────────
+    function fld(id, label, val, type, opts, cls) {
+        var v = val == null ? '' : val;
+        var input = opts ? '<select class="in" id="f_' + id + '"><option value=""></option>' + opts.map(function (o) { return '<option' + (String(o) === String(v) ? ' selected' : '') + '>' + esc(o) + '</option>'; }).join('') + '</select>'
+            : type === 'area' ? '<textarea class="in" id="f_' + id + '">' + esc(v) + '</textarea>'
+            : '<input class="in" id="f_' + id + '" type="' + (type || 'text') + '" value="' + esc(v) + '"' + (type === 'number' ? ' step="any"' : '') + '>';
+        return '<div class="' + (cls || '') + '"><label for="f_' + id + '">' + label + '</label>' + input + '</div>';
+    }
+    var EMP_TABS = [['profile', 'Personal'], ['job', 'Job & Pay'], ['lic', 'Licensing'], ['onb', 'Onboarding'], ['off', 'Offboarding'], ['hist', 'History']];
+    function editEmp(id, t) {
+        editing = id ? JSON.parse(JSON.stringify(data.emp[id])) : { id: uid(), status: 'Active', hireDate: today(), licenses: [], onboarding: {}, offboarding: {}, ptoDays: 10, sickDays: 5, ceHoursReq: 24 };
+        empTab = t || 'profile'; drawEmp(); $('m1').classList.add('open');
+    }
+    function grab() {
+        document.querySelectorAll('#m1b [id^="f_"]').forEach(function (el) { editing[el.id.slice(2)] = el.value.trim(); });
+        document.querySelectorAll('#m1b .lic-row').forEach(function (row, i) {
+            var l = editing.licenses[i] || (editing.licenses[i] = {});
+            row.querySelectorAll('[data-k]').forEach(function (el) { l[el.getAttribute('data-k')] = el.value.trim(); });
+        });
+        document.querySelectorAll('#m1b [data-chk]').forEach(function (el) {
+            var p = el.getAttribute('data-chk').split('.'); editing[p[0]] = editing[p[0]] || {};
+            if (el.checked) editing[p[0]][p[1]] = editing[p[0]][p[1]] || today(); else delete editing[p[0]][p[1]];
+        });
+    }
+    function drawEmp() {
+        var e = editing, isNew = !data.emp[e.id];
+        $('m1t').textContent = isNew ? 'Add employee' : full(e);
+        $('m1tabs').innerHTML = '<div class="mtabs">' + EMP_TABS.map(function (x) { return '<button class="' + (empTab === x[0] ? 'on' : '') + '" onclick="HR.empTab(\'' + x[0] + '\')">' + x[1] + '</button>'; }).join('') + '</div>';
+        var b = '';
+        if (empTab === 'profile') {
+            b = '<div class="fg">' + fld('firstName', 'First name *', e.firstName) + fld('lastName', 'Last name *', e.lastName) + fld('preferredName', 'Preferred name', e.preferredName) +
+                fld('email', 'Work email', e.email, 'email') + fld('personalEmail', 'Personal email', e.personalEmail, 'email') + fld('phone', 'Phone', e.phone, 'tel') +
+                fld('address', 'Home address', e.address, 'text', null, 'w2') + fld('dob', 'Date of birth', e.dob, 'date') +
+                '<div><label for="f_ssn">SSN</label><input class="in mask" id="f_ssn" type="password" autocomplete="off" value="' + esc(e.ssn || '') + '" placeholder="###-##-####"><div class="note" style="margin-top:3px;">Shown as ' + esc(maskSSN(e.ssn)) + ' · <a href="#" onclick="HR.revealSsn();return false;">show</a></div></div>' +
+                fld('gender', 'Gender (optional)', e.gender, null, ['Female', 'Male', 'Non-binary', 'Prefer not to say']) + fld('languages', 'Languages', e.languages) +
+                '</div><h4 class="sec">Emergency contact</h4><div class="fg">' + fld('emName', 'Name', e.emName) + fld('emRel', 'Relationship', e.emRel) + fld('emPhone', 'Phone', e.emPhone, 'tel') + '</div>' +
+                '<h4 class="sec">Notes</h4>' + fld('notes', '', e.notes, 'area');
+        } else if (empTab === 'job') {
+            b = '<div class="fg">' + fld('jobTitle', 'Job title', e.jobTitle) + fld('department', 'Department', e.department, null, DEPTS) + fld('location', 'Office', e.location, null, LOCATIONS) +
+                fld('manager', 'Reports to', e.manager, null, emps().filter(function (x) { return x.id !== e.id; }).map(full)) + fld('status', 'Status', e.status, null, ['Active', 'On leave', 'Candidate', 'Terminated']) +
+                fld('employmentType', 'Employment type', e.employmentType, null, ['Full-time (W-2)', 'Part-time (W-2)', '1099 Contractor', 'Intern']) +
+                fld('hireDate', 'Hire date', e.hireDate, 'date') + fld('agentName', 'Agent name in the Binder Book', e.agentName, null, (window.UIBAuth && Object.values(A().KNOWN_AGENTS || {}).filter(function (v, i, a) { return a.indexOf(v) === i; })) || []) +
+                fld('workSchedule', 'Schedule', e.workSchedule) + '</div>' +
+                '<h4 class="sec">Pay</h4><div class="fg">' + fld('payType', 'Pay type', e.payType, null, ['Hourly', 'Salary', 'Commission only', 'Salary + commission', 'Hourly + commission']) +
+                fld('payRate', 'Rate ($/hr or $/yr)', e.payRate, 'number') + fld('commissionSplit', 'Commission split (%)', e.commissionSplit, 'number') +
+                fld('payFrequency', 'Paid', e.payFrequency, null, ['Weekly', 'Every 2 weeks', 'Twice a month', 'Monthly']) + fld('lastRaise', 'Last raise date', e.lastRaise, 'date') + '</div>' +
+                '<h4 class="sec">Time off allowance (per year)</h4><div class="fg">' + fld('ptoDays', 'PTO days', e.ptoDays, 'number') + fld('sickDays', 'Sick days', e.sickDays, 'number') + '</div>' +
+                (e.status === 'Terminated' ? '<h4 class="sec">Separation</h4><div class="fg">' + fld('termDate', 'Last day', e.termDate, 'date') + fld('termType', 'Type', e.termType, null, ['Resigned', 'Terminated', 'Laid off', 'Retired', 'Contract ended']) + fld('rehire', 'Eligible for rehire', e.rehire, null, ['Yes', 'No', 'Maybe']) + fld('termReason', 'Reason', e.termReason, 'area', null, 'w3') + '</div>' : '');
+        } else if (empTab === 'lic') {
+            b = '<h4 class="sec">Insurance licenses</h4>' + (e.licenses || []).map(function (l, i) {
+                var s = function (k, lab, type, opts) { return '<div><label>' + lab + '</label>' + (opts ? '<select class="in" data-k="' + k + '"><option></option>' + opts.map(function (o) { return '<option' + (o === l[k] ? ' selected' : '') + '>' + o + '</option>'; }).join('') + '</select>' : '<input class="in" data-k="' + k + '" type="' + (type || 'text') + '" value="' + esc(l[k] || '') + '">') + '</div>'; };
+                return '<div class="lic-row" style="border:1px solid var(--line);border-radius:12px;padding:4px 12px 12px;margin:8px 0;"><div class="fg">' + s('type', 'License type', null, LICENSE_TYPES) + s('number', 'License #') + s('state', 'State') + s('npn', 'NPN') + s('issued', 'Issued', 'date') + s('expires', 'Expires', 'date') + '</div><div style="text-align:right;margin-top:6px;">' + expPill(l.expires) + ' <button class="btn sm" onclick="HR.rmLic(' + i + ')">Remove</button></div></div>';
+            }).join('') + '<button class="btn sm teal" onclick="HR.addLic()">＋ Add license</button>' +
+                '<h4 class="sec">Continuing education</h4><div class="fg">' + fld('ceDue', 'CE deadline', e.ceDue, 'date') + fld('ceHoursReq', 'Hours required', e.ceHoursReq, 'number') + fld('ceHoursDone', 'Hours completed', e.ceHoursDone, 'number') + '</div>' +
+                '<h4 class="sec">Driver\'s license</h4><div class="fg">' + fld('dlNumber', 'DL number', e.dlNumber) + fld('dlState', 'State', e.dlState) + fld('dlExp', 'Expires', e.dlExp, 'date') + '</div>' +
+                '<h4 class="sec">E&amp;O coverage</h4><div class="fg">' + fld('eoCarrier', 'Carrier', e.eoCarrier) + fld('eoPolicy', 'Policy #', e.eoPolicy) + fld('eoExp', 'Expires', e.eoExp, 'date') + '</div>';
+        } else if (empTab === 'onb' || empTab === 'off') {
+            var arr = empTab === 'onb' ? ONBOARD : OFFBOARD, key = empTab === 'onb' ? 'onboarding' : 'offboarding', m = e[key] || {};
+            b = '<p class="note">Tick each step as it\'s done — the date is saved automatically.</p>' + arr.map(function (i) {
+                return '<label class="chk" style="margin:0;font-weight:500;"><input type="checkbox" data-chk="' + key + '.' + i[0] + '"' + (m[i[0]] ? ' checked' : '') + '><span class="sp">' + esc(i[1]) + '</span><small>' + (m[i[0]] ? 'done ' + dfmt(m[i[0]]) : '') + '</small></label>';
+            }).join('');
+        } else if (empTab === 'hist') {
+            var pto = Object.keys(data.pto).map(function (k) { return data.pto[k]; }).filter(function (p) { return p.empId === e.id; });
+            var rev = Object.keys(data.rev).map(function (k) { return data.rev[k]; }).filter(function (r) { return r.empId === e.id; });
+            var yr = new Date().getFullYear();
+            b = '<div class="grid"><div class="stat"><span>PTO left ' + yr + '</span><b>' + ((+e.ptoDays || 0) - ptoUsed(e.id, 'pto', yr)) + '</b></div><div class="stat"><span>Sick left ' + yr + '</span><b>' + ((+e.sickDays || 0) - ptoUsed(e.id, 'Sick', yr)) + '</b></div><div class="stat"><span>Years at UIB</span><b>' + (e.hireDate ? Math.max(0, ((new Date() - new Date(e.hireDate)) / 3.156e10)).toFixed(1) : '—') + '</b></div></div>' +
+                '<h4 class="sec">Time off</h4>' + (pto.length ? pto.map(function (p) { return '<div class="chk"><span class="sp">' + esc(p.type) + ' · ' + dfmt(p.start) + (p.end && p.end !== p.start ? ' → ' + dfmt(p.end) : '') + '</span><small>' + esc(p.status) + '</small></div>'; }).join('') : '<p class="note">None.</p>') +
+                '<h4 class="sec">Reviews &amp; notes</h4>' + (rev.length ? rev.map(function (r) { return '<div class="chk"><span class="sp">' + esc(r.type) + ' · ' + dfmt(r.date) + '</span><button class="btn sm" onclick="HR.editRev(\'' + r.id + '\')">Open</button></div>'; }).join('') : '<p class="note">None.</p>') +
+                (isNew ? '' : '<div style="margin-top:12px;"><button class="btn sm" onclick="HR.editPto(null,\'' + e.id + '\')">＋ Record time off</button> <button class="btn sm" onclick="HR.editRev(null,\'' + e.id + '\')">＋ Add review / note</button></div>');
+        }
+        $('m1b').innerHTML = b;
+        $('m1f').innerHTML = (isNew ? '' : '<button class="btn red" style="margin-right:auto;" onclick="HR.deleteEmp()">Delete</button>') +
+            '<span class="note" id="m1msg"></span><button class="btn" onclick="HR.close(\'m1\')">Cancel</button><button class="btn teal" onclick="HR.saveEmp()">Save</button>';
+    }
+    function saveEmp() {
+        grab();
+        if (!editing.firstName || !editing.lastName) { empTab = 'profile'; drawEmp(); $('m1msg').textContent = 'First and last name are required.'; $('m1msg').style.color = '#dc2626'; return; }
+        var isNew = !data.emp[editing.id];
+        put('emp', editing).then(function () { audit(isNew ? 'Added employee' : 'Updated employee', full(editing)); close('m1'); render(); })
+            .catch(function (e) { $('m1msg').textContent = e.message; $('m1msg').style.color = '#dc2626'; });
+    }
+    function deleteEmp() {
+        var name = full(editing);
+        if (prompt('Type DELETE to permanently remove ' + name + ' and their HR records. (To keep their history, set Status to Terminated instead.)') !== 'DELETE') return;
+        var id = editing.id, jobs = [del('emp', id)];
+        Object.keys(data.pto).forEach(function (k) { if (data.pto[k].empId === id) jobs.push(del('pto', k)); });
+        Object.keys(data.rev).forEach(function (k) { if (data.rev[k].empId === id) jobs.push(del('rev', k)); });
+        Promise.all(jobs).then(function () { audit('Deleted employee', name); close('m1'); render(); }).catch(function (e) { alert(e.message); });
+    }
+
+    // ── Time off ──────────────────────────────────────────────────────
+    function editPto(id, empId) {
+        var p = id ? data.pto[id] : { id: uid(), empId: empId || '', type: 'Vacation', start: today(), end: today(), status: 'approved' };
+        $('m2t').textContent = id ? 'Edit time off' : 'Record time off';
+        $('m2b').innerHTML = '<div class="fg" style="grid-template-columns:1fr 1fr;">' +
+            '<div class="w2"><label>Employee</label><select class="in" id="p_empId">' + emps().filter(function (e) { return e.status !== 'Terminated'; }).map(function (e) { return '<option value="' + e.id + '"' + (e.id === p.empId ? ' selected' : '') + '>' + esc(full(e)) + '</option>'; }).join('') + '</select></div>' +
+            '<div><label>Type</label><select class="in" id="p_type">' + PTO_TYPES.map(function (t) { return '<option' + (t === p.type ? ' selected' : '') + '>' + t + '</option>'; }).join('') + '</select></div>' +
+            '<div><label>Status</label><select class="in" id="p_status">' + ['pending', 'approved', 'denied', 'cancelled'].map(function (t) { return '<option' + (t === p.status ? ' selected' : '') + '>' + t + '</option>'; }).join('') + '</select></div>' +
+            '<div><label>First day</label><input class="in" type="date" id="p_start" value="' + esc(p.start) + '"></div><div><label>Last day</label><input class="in" type="date" id="p_end" value="' + esc(p.end || p.start) + '"></div>' +
+            '<div><label>Workdays (blank = count Mon–Fri)</label><input class="in" type="number" step="0.5" id="p_days" value="' + esc(p.days || '') + '"></div>' +
+            '<div class="w2"><label>Reason / notes</label><textarea class="in" id="p_reason">' + esc(p.reason || '') + '</textarea></div></div>';
+        $('m2f').innerHTML = (id ? '<button class="btn red" style="margin-right:auto;" onclick="HR.delPto(\'' + id + '\')">Delete</button>' : '') + '<button class="btn" onclick="HR.close(\'m2\')">Cancel</button><button class="btn teal" onclick="HR.savePto(\'' + p.id + '\')">Save</button>';
+        $('m2').classList.add('open');
+    }
+    function savePto(id) {
+        var p = Object.assign({}, data.pto[id] || { id: id });
+        ['empId', 'type', 'status', 'start', 'end', 'days', 'reason'].forEach(function (k) { p[k] = $('p_' + k).value.trim(); });
+        if (!p.empId) return alert('Pick an employee.');
+        if (p.end && p.end < p.start) return alert('The last day is before the first day.');
+        if (p.status !== 'pending' && !p.decidedBy) { p.decidedBy = myName(); p.decidedAt = new Date().toISOString(); }
+        put('pto', p).then(function () { audit('Time off ' + p.status, full(data.emp[p.empId] || {}) + ' · ' + p.type + ' ' + p.start + (p.end && p.end !== p.start ? '→' + p.end : '')); close('m2'); render(); }).catch(function (e) { alert(e.message); });
+    }
+    function decidePto(id, status) {
+        var p = Object.assign({}, data.pto[id], { status: status, decidedBy: myName(), decidedAt: new Date().toISOString() });
+        put('pto', p).then(function () { audit('Time off ' + status, full(data.emp[p.empId] || {}) + ' · ' + p.type + ' ' + p.start); render(); }).catch(function (e) { alert(e.message); });
+    }
+
+    // ── Reviews ───────────────────────────────────────────────────────
+    function editRev(id, empId) {
+        var r = id ? data.rev[id] : { id: uid(), empId: empId || '', type: 'Annual review', date: today(), rating: '' };
+        $('m2t').textContent = id ? r.type : 'Review or note';
+        $('m2b').innerHTML = '<div class="fg" style="grid-template-columns:1fr 1fr;">' +
+            '<div class="w2"><label>Employee</label><select class="in" id="r_empId">' + emps().map(function (e) { return '<option value="' + e.id + '"' + (e.id === r.empId ? ' selected' : '') + '>' + esc(full(e)) + '</option>'; }).join('') + '</select></div>' +
+            '<div><label>Type</label><select class="in" id="r_type">' + REVIEW_TYPES.map(function (t) { return '<option' + (t === r.type ? ' selected' : '') + '>' + t + '</option>'; }).join('') + '</select></div>' +
+            '<div><label>Date</label><input class="in" type="date" id="r_date" value="' + esc(r.date) + '"></div>' +
+            '<div class="w2"><label>Rating</label><select class="in" id="r_rating"><option value="">No rating</option>' + [5, 4, 3, 2, 1].map(function (n) { return '<option value="' + n + '"' + (String(n) === String(r.rating) ? ' selected' : '') + '>' + '★'.repeat(n) + ' ' + ['', 'Needs improvement', 'Below expectations', 'Meets expectations', 'Exceeds expectations', 'Outstanding'][n] + '</option>'; }).join('') + '</select></div>' +
+            '<div class="w2"><label>Summary / what happened</label><textarea class="in" id="r_summary">' + esc(r.summary || '') + '</textarea></div>' +
+            '<div class="w2"><label>Goals / next steps</label><textarea class="in" id="r_goals">' + esc(r.goals || '') + '</textarea></div>' +
+            '<div class="w2"><label class="chk" style="margin:0;"><input type="checkbox" id="r_ack"' + (r.ack ? ' checked' : '') + '><span class="sp">Employee reviewed and acknowledged this</span></label></div></div>';
+        $('m2f').innerHTML = (id ? '<button class="btn red" style="margin-right:auto;" onclick="HR.delRev(\'' + id + '\')">Delete</button>' : '') + '<button class="btn" onclick="HR.close(\'m2\')">Cancel</button><button class="btn teal" onclick="HR.saveRev(\'' + r.id + '\')">Save</button>';
+        $('m2').classList.add('open');
+    }
+    function saveRev(id) {
+        var r = Object.assign({}, data.rev[id] || { id: id, by: myName() });
+        ['empId', 'type', 'date', 'rating', 'summary', 'goals'].forEach(function (k) { r[k] = $('r_' + k).value.trim(); });
+        r.ack = $('r_ack').checked;
+        if (!r.empId) return alert('Pick an employee.');
+        put('rev', r).then(function () { audit('Saved ' + r.type, full(data.emp[r.empId] || {}) + ' · ' + r.date); close('m2'); render(); }).catch(function (e) { alert(e.message); });
+    }
+
+    // ── Import & export ───────────────────────────────────────────────
+    function importAgents() {
+        var have = {}; emps().forEach(function (e) { have[(e.email || '').toLowerCase()] = 1; have[full(e).toLowerCase()] = 1; });
+        var master = {}; try { master = JSON.parse(localStorage.getItem('agentMasterData')) || {}; } catch (x) {}
+        var people = {}; var known = A().KNOWN_AGENTS || {};
+        Object.keys(known).forEach(function (em) { if (!people[known[em]]) people[known[em]] = { email: em }; });
+        Object.keys(master).forEach(function (n) { people[n] = Object.assign(people[n] || {}, master[n] || {}); });
+        var todo = Object.keys(people).filter(function (n) { return !have[n.toLowerCase()] && !have[String(people[n].email || '').toLowerCase()]; });
+        if (!todo.length) return alert('Every agent is already in HR.');
+        if (!confirm('Add ' + todo.length + ' agent(s) to HR?\n\n' + todo.join('\n'))) return;
+        Promise.all(todo.map(function (n) {
+            var m = people[n], parts = n.split(' ');
+            var e = { id: uid(), firstName: parts[0], lastName: parts.slice(1).join(' '), email: m.email || '', phone: m.phone || '', address: m.address || '', dob: m.dob || '',
+                agentName: n, jobTitle: 'Insurance Agent', department: 'Sales', status: 'Active', employmentType: 'Full-time (W-2)', ptoDays: 10, sickDays: 5, ceHoursReq: 24,
+                licenses: (m.licenses || []).map(function (t) { return { type: t, state: 'FL' }; }), onboarding: {}, offboarding: {} };
+            return put('emp', e);
+        })).then(function () { audit('Imported agents', todo.join(', ')); render(); }).catch(function (e) { alert(e.message); });
+    }
+    function exportCsv(kind) {
+        var yr = new Date().getFullYear(), rows = [], E = emps();
+        if (kind === 'roster') { rows.push(['Name', 'Title', 'Department', 'Office', 'Status', 'Employment type', 'Hire date', 'Email', 'Phone', 'Reports to', 'Pay type']); E.forEach(function (e) { rows.push([full(e), e.jobTitle, e.department, e.location, e.status, e.employmentType, e.hireDate, e.email, e.phone, e.manager, e.payType]); }); }
+        if (kind === 'contacts') { rows.push(['Employee', 'Phone', 'Emergency contact', 'Relationship', 'Emergency phone']); E.forEach(function (e) { rows.push([full(e), e.phone, e.emName, e.emRel, e.emPhone]); }); }
+        if (kind === 'lic') { rows.push(['Employee', 'Item', 'Number', 'Expires / due', 'Days left']); E.forEach(function (e) { (e.licenses || []).forEach(function (l) { rows.push([full(e), l.type, l.number, l.expires, daysUntil(l.expires)]); }); if (e.dlExp) rows.push([full(e), "Driver's license", e.dlNumber, e.dlExp, daysUntil(e.dlExp)]); if (e.eoExp) rows.push([full(e), 'E&O', e.eoPolicy, e.eoExp, daysUntil(e.eoExp)]); if (e.ceDue) rows.push([full(e), 'CE credits', (e.ceHoursDone || 0) + '/' + (e.ceHoursReq || 24), e.ceDue, daysUntil(e.ceDue)]); }); }
+        if (kind === 'pto') { rows.push(['Employee', 'Type', 'First day', 'Last day', 'Workdays', 'Status', 'Decided by', 'Reason']); Object.keys(data.pto).forEach(function (k) { var p = data.pto[k]; rows.push([full(data.emp[p.empId] || {}), p.type, p.start, p.end, ptoDays(p), p.status, p.decidedBy, p.reason]); }); }
+        if (kind === 'bal') { rows.push(['Employee', 'PTO allowed', 'PTO used', 'PTO left', 'Sick allowed', 'Sick used', 'Sick left']); E.filter(function (e) { return e.status !== 'Terminated'; }).forEach(function (e) { var pu = ptoUsed(e.id, 'pto', yr), su = ptoUsed(e.id, 'Sick', yr); rows.push([full(e), e.ptoDays, pu, (+e.ptoDays || 0) - pu, e.sickDays, su, (+e.sickDays || 0) - su]); }); }
+        if (kind === 'rev') { rows.push(['Date', 'Employee', 'Type', 'Rating', 'Summary', 'Goals', 'Acknowledged', 'By']); Object.keys(data.rev).forEach(function (k) { var r = data.rev[k]; rows.push([r.date, full(data.emp[r.empId] || {}), r.type, r.rating, r.summary, r.goals, r.ack ? 'Yes' : 'No', r.by]); }); }
+        if (kind === 'pay') { rows.push(['Employee', 'Title', 'Pay type', 'Rate', 'Commission split %', 'Paid', 'Last raise']); E.filter(function (e) { return e.status !== 'Terminated'; }).forEach(function (e) { rows.push([full(e), e.jobTitle, e.payType, e.payRate, e.commissionSplit, e.payFrequency, e.lastRaise]); }); }
+        var csv = rows.map(function (r) { return r.map(function (c) { c = c == null ? '' : String(c); return /[",\n]/.test(c) ? '"' + c.replace(/"/g, '""') + '"' : c; }).join(','); }).join('\n');
+        var a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv' })); a.download = 'UIB-HR-' + kind + '-' + today() + '.csv'; a.click();
+        audit('Downloaded report', kind);
+    }
+
+    function close(id) { $(id).classList.remove('open'); }
+
+    window.HR = {
+        go: function (t) { tab = t; render(); window.scrollTo(0, 0); }, render: render, close: close,
+        editEmp: function () { editEmp(); }, openEmp: function (id, t) { editEmp(id, t); }, empTab: function (t) { grab(); empTab = t; drawEmp(); },
+        saveEmp: saveEmp, deleteEmp: deleteEmp,
+        addLic: function () { grab(); editing.licenses = editing.licenses || []; editing.licenses.push({ state: 'FL' }); drawEmp(); },
+        rmLic: function (i) { grab(); editing.licenses.splice(i, 1); drawEmp(); },
+        revealSsn: function () { var el = $('f_ssn'); if (el.type === 'password') { el.type = 'text'; audit('Viewed SSN', full(editing)); } else el.type = 'password'; },
+        editPto: editPto, savePto: savePto, decidePto: decidePto,
+        delPto: function (id) { if (!confirm('Delete this time-off record?')) return; del('pto', id).then(function () { audit('Deleted time off', id); close('m2'); render(); }); },
+        editRev: editRev, saveRev: saveRev,
+        delRev: function (id) { if (!confirm('Delete this record?')) return; del('rev', id).then(function () { audit('Deleted review/note', id); close('m2'); render(); }); },
+        importAgents: importAgents, exportCsv: exportCsv
+    };
+
+    function gate(html) { $('app').innerHTML = '<div class="gate">' + html + '</div>'; }
+    function boot() {
+        if (!A() || !A().isSignedIn() || !A().user()) return gate('<h2 style="margin-top:0;">Please sign in</h2><p class="note">Sign in to the Binder Book first, then come back to Human Resources.</p><a class="btn dark" href="./" style="text-decoration:none;display:inline-block;">Go to sign in</a>');
+        me = A().user(); exec = !!(A().isExecutive && A().isExecutive());
+        if (!(A().isAdmin && A().isAdmin())) return gate('<h2 style="margin-top:0;">🔒 Admins only</h2><p class="note">Human Resources is only available to Admin users. Ask an Executive Admin if you need something changed in your HR file.</p><a class="btn" href="./" style="text-decoration:none;display:inline-block;">Back to the Binder Book</a>');
+        load().then(function () {
+            ready = true; $('nav').style.display = ''; $('addEmpBtn').style.display = ''; render();
+        }).catch(function (err) {
+            if (err && err.setup) return gate('<h2 style="margin-top:0;">One-time setup needed</h2><p class="note">The secure HR table hasn\'t been created in the database yet. Run <b>supabase/hr_store.sql</b> in Supabase → SQL Editor, then reload this page.</p>');
+            if (err && err.denied) return gate('<h2 style="margin-top:0;">🔒 Access denied</h2><p class="note">The database refused your account. Only Admins and Executive Admins can open HR records. Try signing out and back in.</p>');
+            gate('<h2 style="margin-top:0;">Could not load HR</h2><p class="note">' + esc(err && err.message || err) + '</p><button class="btn" onclick="location.reload()">Try again</button>');
+        });
+    }
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot); else boot();
+})();
+</script>
+</body>
+</html>
