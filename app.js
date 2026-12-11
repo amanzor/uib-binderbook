@@ -27,7 +27,7 @@ const _SB_HEADERS = {
 //  the new file. APP_BUILD must be a monotonically increasing integer
 //  (yyyymmdd, plus a trailing digit if you ship twice in a day).
 // ============================================================
-const APP_BUILD = 202612080;
+const APP_BUILD = 202612110;
 
 let _appOutdated = false;
 // Check for a newer published build as soon as any page opens, so a phone
@@ -1574,7 +1574,15 @@ function showAgentSection(agent) {
     // the device after the tab closes or 30 idle minutes pass.
     try { sessionStorage.setItem('uibCurrentUser', agent); localStorage.removeItem('uibCurrentUser'); } catch (e) {}
     showSection('agentSection');
-    document.getElementById('userDisplay').innerHTML = `👤 ${(window.UIBAuth && UIBAuth.level && UIBAuth.level() !== 'user') ? UIBAuth.levelLabel() : 'Agent'}: <span style="text-decoration:underline;text-underline-offset:3px;">${String(agent).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]))}</span> <span style="font-size:.8em;opacity:.7;">›</span>`;
+    {
+        const role = (window.UIBAuth && UIBAuth.level && UIBAuth.level() !== 'user') ? UIBAuth.levelLabel() : 'Agent';
+        const safe = String(agent).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+        document.getElementById('userDisplay').innerHTML = `${safe} <span style="font-size:11px;font-weight:700;background:#dbeafe;color:#1e40af;border-radius:999px;padding:2px 9px;vertical-align:middle;margin-left:6px;">${role}</span>`;
+        const av = document.getElementById('agentCardAvatar');
+        if (av) av.textContent = String(agent).split(/\s+/).filter(Boolean).slice(0, 2).map(w => w[0]).join('').toUpperCase();
+        const sub = document.getElementById('agentCardSub');
+        if (sub) { const em = (window.UIBAuth && UIBAuth.user && UIBAuth.user() && UIBAuth.user().email) || ''; sub.textContent = (em ? em + ' · ' : '') + new Date().toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' }); }
+    }
     document.getElementById('agentForm').reset();
     populate2ndAgentDropdown('secondAgent', '');
     setTodayDate();
