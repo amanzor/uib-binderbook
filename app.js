@@ -858,7 +858,7 @@ async function loadFromSheet() {
 // the cloud auto-sync layer. Kept so existing callers don't break.
 async function syncToSheet(action, payload) { /* retired Google Sheets sync */ }
 
-const AGENTS = ['Alberto Manzor', 'Randy Diaz', 'Amanda Montano', 'Uriel Rendon', 'Jorge Castro', 'Lazaro Reigoza'];
+const AGENTS = ['Alberto Manzor', 'Randy Diaz', 'Amanda Montano', 'Uriel Rendon', 'Jorge Castro', 'Lazaro Reigoza', 'Guillermo Zamora'];
 
 // Office location auto-assigned per agent when an entry form is opened.
 // Agents not listed here default to Hialeah Office.
