@@ -2743,6 +2743,20 @@
         let _amsCommStatements = {};
         let _amsCommActiveKey  = null;
 
+        // Agent ledger (statement summary: royalty, expenses, net; disbursements)
+        // — saved by the Binder Book's Agent Statement AI per agent + month.
+        let _amsAgentLedger = {};
+        async function amsFetchAgentLedger() {
+            try {
+                const res = await fetch(`${AMS_SB_URL}/rest/v1/app_store?select=value&key=eq.agentLedger`, { headers: AMS_SB_HEADERS });
+                if (res.ok) {
+                    const rows = await res.json();
+                    if (rows.length && rows[0].value && typeof rows[0].value === 'object') { _amsAgentLedger = rows[0].value; return true; }
+                }
+            } catch (e) { console.warn('Supabase agent ledger fetch failed:', e); }
+            return false;
+        }
+
         async function amsFetchCommissionStatements() {
             try {
                 const res = await fetch(`${AMS_SB_URL}/rest/v1/app_store?select=value&key=eq.commissionStatements`, { headers: AMS_SB_HEADERS });
@@ -2916,7 +2930,7 @@
         async function amsAcctStatements() {
             const body = document.getElementById('amsAcctBody');
             body.innerHTML = '<div class="rpt-no-data" style="margin-top:40px;">⏳ Loading commission statements from Supabase…</div>';
-            await amsFetchCommissionStatements();
+            await Promise.all([amsFetchCommissionStatements(), amsFetchAgentLedger()]);
             amsAcctStatementsRender();
         }
 
@@ -2945,7 +2959,11 @@
             const allRows = _commStRows();
             const stmtKeys = Object.keys(_amsCommStatements)
                 .sort((a, b) => new Date(_amsCommStatements[b].uploadedAt || 0) - new Date(_amsCommStatements[a].uploadedAt || 0));
-            const agents = [...new Set(allRows.map(r => r.agent).filter(Boolean))].sort();
+            const matchedAgents = [...new Set(allRows.map(r => r.agent).filter(Boolean))].sort();
+            // The dropdown and the cards carry the WHOLE agency roster (logins,
+            // Agent Management, built-in roster), not only agents already matched
+            // on a statement — an agent with nothing processed yet shows $0.00.
+            const agents = (typeof amsAllAgentNames === 'function') ? amsAllAgentNames(matchedAgents) : matchedAgents;
 
             let rows = allRows;
             if (_commStKey)   rows = rows.filter(r => r.stmtKey === _commStKey);
@@ -2981,7 +2999,7 @@
                 ${_commKpi(_commStAgent ? `${amsEscHtml(_commStAgent)} — Commission` : 'Total Commission', fmt$(totalComm), 'var(--green,#059669)')}
                 ${_commKpi('Transactions', rows.length.toLocaleString(), 'var(--blue)')}
                 ${_commKpi('Statements', (_commStKey ? 1 : stmtKeys.length).toLocaleString(), '#7c3aed')}
-                ${_commKpi('Agents Matched', agents.length.toLocaleString(), 'var(--orange,#ea580c)')}
+                ${_commKpi('Agents Matched', matchedAgents.length.toLocaleString() + ' of ' + agents.length.toLocaleString(), 'var(--orange,#ea580c)')}
             </div>`;
 
             if (!stmtKeys.length) {
@@ -3000,6 +3018,9 @@
                     const a = r.agent || _COMM_UNMATCHED;
                     (byAgent[a] = byAgent[a] || []).push(r);
                 });
+                // Every roster agent gets a card, even with nothing matched yet,
+                // when viewing all statements.
+                if (!_commStKey) agents.forEach(a => { if (!byAgent[a]) byAgent[a] = []; });
                 const agentBlocks = Object.entries(byAgent)
                     .sort((a, b) => b[1].reduce((s, r) => s + r.commission, 0) - a[1].reduce((s, r) => s + r.commission, 0));
                 html += agentBlocks.map(([agent, list]) => {
@@ -3069,7 +3090,48 @@
                         Total Commission: ${fmt$(tot)}
                     </div>
                 </div>
+                ${_commStLedgerHtml(agent, fmt$)}
             </div>`;
+        }
+
+        // Monthly statement summary (gross, royalty, expenses, net to agent)
+        // and disbursement log from the agent ledger, for the printable
+        // agent statement. Shows the selected statement's month, or every
+        // month on record for the agent when viewing all statements.
+        function _commStLedgerHtml(agent, fmt$) {
+            const led = _amsAgentLedger || {};
+            const wantMonth = _commStKey ? String(_commStKey).split(' — ')[0].trim() : '';
+            const months = Object.keys(led)
+                .filter(k => k.startsWith(agent + '|'))
+                .map(k => k.split('|')[1])
+                .filter(m => !wantMonth || m === wantMonth)
+                .sort((a, b) => new Date('1 ' + a) - new Date('1 ' + b));
+            if (!months.length) return '';
+            const row = (l, v, neg, bold) => `<div style="display:flex;justify-content:space-between;padding:6px 0;border-bottom:1px solid #eef2f7;font-size:12.5px;${bold ? 'font-weight:800;font-size:13.5px;border-bottom:none;border-top:2px solid var(--navy,#0d1f3c);' : ''}">
+                <span>${l}</span><strong style="color:${neg ? '#dc2626' : (bold ? 'var(--green,#059669)' : '#1f2937')};">${v}</strong></div>`;
+            return months.map(m => {
+                const rec = led[agent + '|' + m] || {};
+                const s = rec.summary;
+                const disb = rec.disbursements || [];
+                const dTot = disb.reduce((t, d) => t + (Number(d.amount) || 0), 0);
+                let h = `<div style="margin-top:18px;border:1px solid var(--gray-200);border-radius:10px;padding:14px 16px;">
+                    <div style="font-size:12px;text-transform:uppercase;letter-spacing:.6px;color:var(--blue,#1d4ed8);font-weight:800;margin-bottom:8px;">${amsEscHtml(m)} — statement summary</div>`;
+                if (s) {
+                    h += row('Gross commissions', fmt$(Number(s.grossCommissions) || 0));
+                    h += row('Royalty', fmt$(Number(s.royalty) || 0), (Number(s.royalty) || 0) < 0);
+                    (s.expenses || []).forEach(e => { h += row(amsEscHtml(e.label || ''), fmt$(Number(e.amount) || 0), (Number(e.amount) || 0) < 0); });
+                    h += row('Net to ' + amsEscHtml(agent), fmt$(Number(s.netToAgent) || 0), (Number(s.netToAgent) || 0) < 0, true);
+                } else {
+                    h += `<div style="font-size:12.5px;color:var(--gray-400);">No statement summary saved for this month yet — process the month's statement PDFs with the AI and save the summary.</div>`;
+                }
+                if (disb.length) {
+                    h += `<div style="font-size:12px;text-transform:uppercase;letter-spacing:.6px;color:var(--blue,#1d4ed8);font-weight:800;margin:12px 0 6px;">Disbursements</div>`;
+                    disb.forEach(d => { h += row(`💸 ${new Date(d.at).toLocaleString()} · ${amsEscHtml(d.method || '')}${d.note ? ' · ' + amsEscHtml(d.note) : ''}`, fmt$(Number(d.amount) || 0)); });
+                    h += row('Total disbursed', fmt$(dTot));
+                    if (s) h += row('Balance owed to ' + amsEscHtml(agent), fmt$((Number(s.netToAgent) || 0) - dTot), ((Number(s.netToAgent) || 0) - dTot) < 0, true);
+                }
+                return h + '</div>';
+            }).join('');
         }
 
         function _commStPrint() {
