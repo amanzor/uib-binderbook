@@ -544,6 +544,34 @@
             : '<input class="in" id="f_' + id + '" type="' + (type || 'text') + '" value="' + esc(v) + '"' + (type === 'number' ? ' step="any"' : '') + '>';
         return '<div class="' + (cls || '') + '"><label for="f_' + id + '">' + label + '</label>' + input + '</div>';
     }
+    // ── Pay: Salary / Hourly / none toggle + commission rules ──
+    var CR_LINES = ['All lines', 'Personal Auto', 'Homeowners', 'Renters / Condo', 'Flood', 'Commercial Auto', 'General Liability', 'Workers Comp', 'Commercial Property', 'Health', 'Life', 'Other'];
+    var CR_TX = ['New business', 'Renewal', 'Rewrite', 'Endorsement', 'All'];
+    var CR_TYPES = ['% of agency commission', '% of premium', 'Flat $ per policy'];
+    function payBaseOf(e) {
+        if (e.payBase) return e.payBase;
+        var t = String(e.payType || ''); return /hourly/i.test(t) ? 'Hourly' : /salary/i.test(t) ? 'Salary' : t ? 'None' : 'Salary';
+    }
+    function payHtml(e) {
+        var base = payBaseOf(e), comm = e.payCommission != null ? !!e.payCommission : (/commission/i.test(e.payType || '') || !!(e.commissionRules || []).length);
+        var seg = function (v, label) { var on = base === v; return '<button type="button" class="btn sm' + (on ? ' teal' : '') + '" onclick="HR.payBase(\'' + v + '\')">' + label + '</button>'; };
+        var rules = e.commissionRules || [];
+        var sel = function (k, v, opts) { return '<select class="in" data-cr="' + k + '">' + opts.map(function (o) { return '<option' + (o === v ? ' selected' : '') + '>' + esc(o) + '</option>'; }).join('') + '</select>'; };
+        return '<h4 class="sec">Pay</h4><input type="hidden" id="f_payBase" value="' + base + '">' +
+            '<div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin:4px 0 10px;"><span class="note" style="margin-right:4px;">Base pay:</span>' + seg('Salary', '💼 Salary') + seg('Hourly', '⏱️ Hourly') + seg('None', 'No base (commission only)') +
+            '<label class="chk" style="margin:0 0 0 12px;"><input type="checkbox" id="payCommChk"' + (comm ? ' checked' : '') + ' onchange="HR.empTab(\'job\')"> Also earns commission</label></div>' +
+            '<div class="fg">' +
+            (base === 'Salary' ? fld('salary', 'Salary ($ per year)', e.salary != null ? e.salary : (base === payBaseOf(e) && /salary/i.test(e.payType || '') ? e.payRate : ''), 'number') : '') +
+            (base === 'Hourly' ? fld('hourlyRate', 'Hourly wage ($ per hour)', e.hourlyRate != null ? e.hourlyRate : (/hourly/i.test(e.payType || '') ? e.payRate : ''), 'number') + fld('hoursPerWeek', 'Hours per week', e.hoursPerWeek, 'number') : '') +
+            fld('payFrequency', 'Paid', e.payFrequency, null, ['Weekly', 'Every 2 weeks', 'Twice a month', 'Monthly']) + fld('lastRaise', 'Last raise date', e.lastRaise, 'date') + '</div>' +
+            (comm ? '<span id="crMarker"></span><h4 class="sec">Commission rules</h4><p class="note" style="margin:0 0 6px;">One row per rule, e.g. Personal Auto · New business · 50% of agency commission. The most specific rule wins.</p>' +
+                (rules.length ? '<div style="overflow:auto;"><table><thead><tr><th>Line of business</th><th>Transaction</th><th>Paid as</th><th style="width:110px;">Amount</th><th>Note</th><th></th></tr></thead><tbody>' + rules.map(function (r, i) {
+                    return '<tr class="cr-row">' + '<td>' + sel('line', r.line, CR_LINES) + '</td><td>' + sel('tx', r.tx, CR_TX) + '</td><td>' + sel('type', r.type, CR_TYPES) + '</td>' +
+                        '<td><input class="in" data-cr="value" type="number" step="any" value="' + esc(r.value == null ? '' : r.value) + '" placeholder="' + (r.type === 'Flat $ per policy' ? '$' : '%') + '"></td>' +
+                        '<td><input class="in" data-cr="note" value="' + esc(r.note || '') + '" placeholder="optional"></td><td><button type="button" class="btn sm" onclick="HR.crRm(' + i + ')">✕</button></td></tr>'; }).join('') + '</tbody></table></div>' : '<p class="note">No rules yet.</p>') +
+                '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px;"><button type="button" class="btn sm teal" onclick="HR.crAdd()">＋ Add rule</button>' +
+                (rules.length ? '<button type="button" class="btn sm" onclick="HR.crCopy()" title="Give every other active employee these same rules">📋 Copy these rules to other employees…</button>' : '') + '</div>' : '');
+    }
     var EMP_TABS = [['profile', 'Personal'], ['job', 'Job & Pay'], ['lic', 'Licensing'], ['onb', 'Onboarding'], ['off', 'Offboarding'], ['hist', 'History'], ['docs', '📄 Documents']];
     function editEmp(id, t) {
         editing = id ? JSON.parse(JSON.stringify(data.emp[id])) : { id: uid(), status: 'Active', hireDate: today(), licenses: [], onboarding: {}, offboarding: {}, ptoDays: 10, sickDays: 5, ceHoursReq: 24 };
@@ -551,6 +579,14 @@
     }
     function grab() {
         document.querySelectorAll('#m1b [id^="f_"]').forEach(function (el) { editing[el.id.slice(2)] = el.value.trim(); });
+        if ($('payCommChk')) editing.payCommission = $('payCommChk').checked;
+        if ($('f_payBase')) {
+            var cr = [].slice.call(document.querySelectorAll('#m1b .cr-row')).map(function (row) { var r = {}; row.querySelectorAll('[data-cr]').forEach(function (el) { r[el.getAttribute('data-cr')] = el.value.trim(); }); r.value = r.value === '' ? null : +r.value; return r; });
+            if ($('crMarker')) editing.commissionRules = cr;   // rules table was on screen
+            var b = editing.payBase, c = editing.payCommission;
+            editing.payType = b === 'None' ? 'Commission only' : b + (c ? ' + commission' : '');
+            editing.payRate = b === 'Salary' ? editing.salary : b === 'Hourly' ? editing.hourlyRate : '';
+        }
         if (document.querySelector('#m1b [data-dept]')) editing.departments = [].slice.call(document.querySelectorAll('#m1b [data-dept]:checked')).map(function (x) { return x.getAttribute('data-dept'); });
         if ('extraDutiesText' in editing) { editing.extraDuties = String(editing.extraDutiesText || '').split('\n').map(function (t) { return t.trim(); }).filter(Boolean); delete editing.extraDutiesText; }
         document.querySelectorAll('#m1b .lic-row').forEach(function (row, i) {
@@ -586,9 +622,7 @@
                 fld('employmentType', 'Employment type', e.employmentType, null, ['Full-time (W-2)', 'Part-time (W-2)', '1099 Contractor', 'Intern']) +
                 fld('hireDate', 'Hire date', e.hireDate, 'date') + fld('agentName', 'Agent name in the Binder Book', e.agentName, null, agentNameOptions(e)) +
                 fld('workSchedule', 'Schedule', e.workSchedule) + '</div>' +
-                '<h4 class="sec">Pay</h4><div class="fg">' + fld('payType', 'Pay type', e.payType, null, ['Hourly', 'Salary', 'Commission only', 'Salary + commission', 'Hourly + commission']) +
-                fld('payRate', 'Rate ($/hr or $/yr)', e.payRate, 'number') + fld('commissionSplit', 'Commission split (%)', e.commissionSplit, 'number') +
-                fld('payFrequency', 'Paid', e.payFrequency, null, ['Weekly', 'Every 2 weeks', 'Twice a month', 'Monthly']) + fld('lastRaise', 'Last raise date', e.lastRaise, 'date') + '</div>' +
+                payHtml(e) +
                 '<h4 class="sec">Time off allowance (per year)</h4><div class="fg">' + fld('ptoDays', 'PTO days', e.ptoDays, 'number') + fld('sickDays', 'Sick days', e.sickDays, 'number') + '</div>' +
                 (e.status === 'Terminated' ? '<h4 class="sec">Separation</h4><div class="fg">' + fld('termDate', 'Last day', e.termDate, 'date') + fld('termType', 'Type', e.termType, null, ['Resigned', 'Terminated', 'Laid off', 'Retired', 'Contract ended']) + fld('rehire', 'Eligible for rehire', e.rehire, null, ['Yes', 'No', 'Maybe']) + fld('termReason', 'Reason', e.termReason, 'area', null, 'w3') + '</div>' : '');
         } else if (empTab === 'lic') {
@@ -746,6 +780,18 @@
         go: function (t) { tab = t; render(); window.scrollTo(0, 0); }, render: render, close: close,
         editEmp: function () { editEmp(); }, openEmp: function (id, t) { editEmp(id, t); }, empTab: function (t) { grab(); empTab = t; drawEmp(); },
         saveEmp: saveEmp, deleteEmp: deleteEmp,
+        payBase: function (b) { grab(); editing.payBase = b; if (b === 'None') editing.payCommission = true; drawEmp(); },
+        crAdd: function () { grab(); editing.payCommission = true; editing.commissionRules = editing.commissionRules || []; editing.commissionRules.push({ line: 'All lines', tx: 'New business', type: '% of agency commission', value: null, note: '' }); drawEmp(); },
+        crRm: function (i) { grab(); editing.commissionRules.splice(i, 1); drawEmp(); },
+        crCopy: function () {
+            grab(); var rules = editing.commissionRules || [];
+            var others = emps().filter(function (x) { return x.id !== editing.id && x.status !== 'Terminated'; });
+            if (!others.length) return alert('No other active employees.');
+            if (!confirm('Replace the commission rules of ' + others.length + ' other active employee(s) with these ' + rules.length + ' rule(s)? Their salary or hourly pay is not changed.')) return;
+            Promise.all(others.map(function (x) { x.commissionRules = JSON.parse(JSON.stringify(rules)); x.payCommission = true; var b = payBaseOf(x); x.payBase = b; x.payType = b === 'None' ? 'Commission only' : b + ' + commission'; return put('emp', x); }))
+                .then(function () { audit('Copied commission rules', full(editing) + ' → ' + others.length + ' employees'); alert('Done — ' + others.length + ' employee(s) updated. Remember to Save this person too.'); })
+                .catch(function (e) { alert(e.message || e); });
+        },
         addLic: function () { grab(); editing.licenses = editing.licenses || []; editing.licenses.push({ state: 'FL' }); drawEmp(); },
         rmLic: function (i) { grab(); editing.licenses.splice(i, 1); drawEmp(); },
         revealSsn: function () { var el = $('f_ssn'); if (el.type === 'password') { el.type = 'text'; audit('Viewed SSN', full(editing)); } else el.type = 'password'; },
