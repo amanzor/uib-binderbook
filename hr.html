@@ -132,8 +132,12 @@
     var daysUntil = function (d) { if (!d) return null; return Math.round((new Date(d + 'T12:00:00') - new Date(today() + 'T12:00:00')) / 864e5); };
 
     var LOCATIONS = ['Hialeah Office', 'Doral Office', 'Boca Raton', 'Remote'];
-    var DEPTS = ['Sales', 'Retention', 'HR', 'Management', 'Administration', 'Underwriting', 'Customer Service', 'IT', 'Marketing'];
-    var DEPT_ICONS = { Sales: '💼', Retention: '🔁', HR: '👥', Management: '🧭', Administration: '🗂️', Underwriting: '📋', 'Customer Service': '🎧', IT: '💻', Marketing: '📣' };
+    var DEPTS = ['Sales', 'Retention', 'HR', 'Management', 'Administration', 'Underwriting', 'Customer Service', 'IT', 'Marketing', 'Health'];
+    // Every department except IT is split into Personal and Commercial lines.
+    var SUB_LINES = ['Personal', 'Commercial'];
+    function hasSubs(n) { return n !== 'IT' && DEPTS.indexOf(n) !== -1; }
+    function subName(p, l) { return p + ' · ' + l; }
+    var DEPT_ICONS = { Sales: '💼', Retention: '🔁', HR: '👥', Management: '🧭', Administration: '🗂️', Underwriting: '📋', 'Customer Service': '🎧', IT: '💻', Marketing: '📣', Health: '🩺' };
     var DEFAULT_DUTIES = {
         Sales: ['Quote and write new personal and commercial policies', 'Follow up on leads and prospects', 'Enter every sale in Daily Sales Entry the same day', 'Collect down payments and signed applications'],
         Retention: ['Call clients 30–60 days before renewal', 'Re-shop policies with a big renewal increase', 'Save cancellations and non-pay notices', 'Log every renewal outcome in the AMS'],
@@ -143,24 +147,40 @@
         Underwriting: ['Review applications for missing documents', 'Order inspections and MVRs', 'Clear underwriting requests from carriers before the deadline', 'Upload proof of prior, binders and dec pages'],
         'Customer Service': ['Answer client calls, emails and walk-ins', 'Process endorsements, ID cards and certificates', 'Help clients with billing and payments', 'Log every service request in the AMS'],
         IT: ['Review and work IT tickets', 'Set up and remove Binder Book / AMS logins and email accounts', 'Keep computers, phones and printers working and updated', 'Back up data and protect client information (passwords, MFA, phishing)'],
-        Marketing: ['Post on social media and keep Google reviews up to date', 'Plan promotions, flyers and referral campaigns', 'Track where new leads come from', 'Keep the website and agency branding consistent']
+        Marketing: ['Post on social media and keep Google reviews up to date', 'Plan promotions, flyers and referral campaigns', 'Track where new leads come from', 'Keep the website and agency branding consistent'],
+        Health: ['Quote and enroll individual, family and group health plans', 'Help clients during Open Enrollment and special enrollment periods', 'Follow up on missing documents and subsidy verifications', 'Answer client questions about coverage, claims and renewals']
     };
     // Department setup lives in hr_store as cfg:departments → { list: [{ name, duties: [{ id, text }] }] }.
+    function seedDuties(n) { return (DEFAULT_DUTIES[n] || []).map(function (t, i) { return { id: n.slice(0, 3) + i, text: t }; }); }
     function deptCfg() {
         var c = data.cfg && data.cfg.departments;
-        if (c && Array.isArray(c.list)) {
-            // Departments added later (e.g. IT) appear even if the setup was saved before they existed.
-            DEPTS.forEach(function (n) { if (!c.list.some(function (d) { return d.name === n; })) c.list.push({ name: n, duties: DEFAULT_DUTIES[n].map(function (t, i) { return { id: n.slice(0, 3) + i, text: t }; }) }); });
-            return c;
-        }
-        return { id: 'departments', list: DEPTS.map(function (n) { return { name: n, duties: DEFAULT_DUTIES[n].map(function (t, i) { return { id: n.slice(0, 3) + i, text: t }; }) }; }) };
+        if (!c || !Array.isArray(c.list)) c = { id: 'departments', list: [] };
+        // Departments and sub-departments added later appear even if the setup was saved before they existed.
+        DEPTS.forEach(function (n) {
+            if (!c.list.some(function (d) { return d.name === n; })) c.list.push({ name: n, duties: seedDuties(n) });
+            if (hasSubs(n)) SUB_LINES.forEach(function (l) { var sn = subName(n, l); if (!c.list.some(function (d) { return d.name === sn; })) c.list.push({ name: sn, parent: n, line: l, duties: [] }); });
+        });
+        c.list.forEach(function (d) { var m = /^(.*) · (Personal|Commercial)$/.exec(d.name); if (m && !d.parent) { d.parent = m[1]; d.line = m[2]; } });
+        return c;
     }
-    function deptNames() { return deptCfg().list.map(function (d) { return d.name; }); }
+    function parentOf(n) { var m = /^(.*) · (Personal|Commercial)$/.exec(n || ''); return m ? m[1] : n; }
+    function deptIcon(n) { return DEPT_ICONS[parentOf(n)] || '🏷️'; }
+    // Main departments, each followed by its Personal / Commercial sub-departments.
+    function deptNames() {
+        var l = deptCfg().list, out = [];
+        l.filter(function (d) { return !d.parent; }).forEach(function (d) { out.push(d.name); l.filter(function (x) { return x.parent === d.name; }).forEach(function (x) { out.push(x.name); }); });
+        return out;
+    }
     function empDepts(e) { return Array.isArray(e.departments) && e.departments.length ? e.departments : (e.department && deptNames().indexOf(e.department) !== -1 ? [e.department] : []); }
     // Everything an employee is responsible for: their departments' duties + their own extras.
     function empDuties(e) {
         var out = [];
-        deptCfg().list.forEach(function (d) { if (empDepts(e).indexOf(d.name) !== -1) d.duties.forEach(function (x) { out.push({ dept: d.name, text: x.text }); }); });
+        // Being in a sub-department (e.g. Sales · Personal) also brings the main department's duties.
+        var mine = empDepts(e), seen = {};
+        deptCfg().list.forEach(function (d) {
+            var inIt = mine.indexOf(d.name) !== -1 || (!d.parent && mine.some(function (m) { return parentOf(m) === d.name; }));
+            if (inIt) d.duties.forEach(function (x) { var k = x.text.toLowerCase(); if (seen[k]) return; seen[k] = 1; out.push({ dept: d.name, text: x.text }); });
+        });
         (e.extraDuties || []).forEach(function (t) { if (t) out.push({ dept: 'Personal', text: t }); });
         return out;
     }
@@ -329,7 +349,7 @@
         var list = emps().filter(function (e) {
             if (st === 'current' && e.status === 'Terminated') return false;
             if (st !== 'current' && st !== 'all' && (e.status || 'Active') !== st) return false;
-            if (dp && empDepts(e).indexOf(dp) === -1) return false;
+            if (dp && !empDepts(e).some(function (m) { return m === dp || parentOf(m) === dp; })) return false;
             return !q || (full(e) + ' ' + e.email + ' ' + e.jobTitle + ' ' + e.phone + ' ' + empDepts(e).join(' ')).toLowerCase().indexOf(q) !== -1;
         });
         return '<div class="card"><div class="toolbar"><input id="eq" placeholder="Search name, title, email, phone…" value="' + esc(q) + '" oninput="HR.render()">' +
@@ -340,7 +360,7 @@
             list.map(function (e) {
                 var pct = onboardPct(e, ONBOARD, 'onboarding');
                 return '<tr class="row" onclick="HR.openEmp(\'' + e.id + '\')"><td><div style="display:flex;gap:10px;align-items:center;"><div class="avatar">' + esc(initials(e)) + '</div><div><b>' + esc(full(e)) + '</b><div class="note">' + esc(e.email || '') + (e.phone ? ' · ' + esc(e.phone) : '') + '</div></div></div></td>' +
-                    '<td class="hide-sm">' + esc(e.jobTitle || '—') + '<div style="margin-top:3px;display:flex;gap:3px;flex-wrap:wrap;">' + empDepts(e).map(function (d) { return '<span class="pill b" style="font-size:10px;padding:1px 7px;">' + (DEPT_ICONS[d] || '') + ' ' + esc(d) + '</span>'; }).join('') + '</div><div class="note">' + empDuties(e).length + ' duties</div></td><td class="hide-sm">' + esc(e.location || '—') + '</td><td class="hide-sm">' + dfmt(e.hireDate) + '</td><td>' + statusPill(e.status) + '</td>' +
+                    '<td class="hide-sm">' + esc(e.jobTitle || '—') + '<div style="margin-top:3px;display:flex;gap:3px;flex-wrap:wrap;">' + empDepts(e).map(function (d) { return '<span class="pill b" style="font-size:10px;padding:1px 7px;">' + deptIcon(d) + ' ' + esc(d) + '</span>'; }).join('') + '</div><div class="note">' + empDuties(e).length + ' duties</div></td><td class="hide-sm">' + esc(e.location || '—') + '</td><td class="hide-sm">' + dfmt(e.hireDate) + '</td><td>' + statusPill(e.status) + '</td>' +
                     '<td class="hide-sm" style="min-width:110px;"><div class="bar"><i style="width:' + pct + '%"></i></div><div class="note">' + pct + '%</div></td></tr>';
             }).join('') + '</tbody></table>' : '<div class="empty">No employees match.</div>') + '</div>';
     }
@@ -351,16 +371,21 @@
         var d = cfg.list.filter(function (x) { return x.name === deptTab; })[0];
         var members = emps().filter(function (e) { return e.status !== 'Terminated' && empDepts(e).indexOf(d.name) !== -1; });
         var others = emps().filter(function (e) { return e.status !== 'Terminated' && empDepts(e).indexOf(d.name) === -1; });
-        return '<div class="card"><div class="mtabs" style="padding:0 8px;">' + cfg.list.map(function (x) {
-                var n = emps().filter(function (e) { return e.status !== 'Terminated' && empDepts(e).indexOf(x.name) !== -1; }).length;
-                return '<button class="' + (x.name === deptTab ? 'on' : '') + '" onclick="HR.deptTab(\'' + esc(x.name) + '\')">' + (DEPT_ICONS[x.name] || '🏷️') + ' ' + esc(x.name) + ' <span class="note">(' + n + ')</span></button>'; }).join('') + '</div>' +
+        var active = function (e) { return e.status !== 'Terminated'; };
+        var top = parentOf(d.name), kids = cfg.list.filter(function (x) { return x.parent === top; });
+        return '<div class="card"><div class="mtabs" style="padding:0 8px;">' + cfg.list.filter(function (x) { return !x.parent; }).map(function (x) {
+                var n = emps().filter(function (e) { return active(e) && empDepts(e).some(function (m) { return parentOf(m) === x.name; }); }).length;
+                return '<button class="' + (x.name === top ? 'on' : '') + '" onclick="HR.deptTab(\'' + esc(x.name) + '\')">' + deptIcon(x.name) + ' ' + esc(x.name) + ' <span class="note">(' + n + ')</span></button>'; }).join('') + '</div>' +
+            (kids.length ? '<div style="display:flex;gap:6px;flex-wrap:wrap;padding:10px 16px 0;">' + [cfg.list.filter(function (x) { return x.name === top; })[0]].concat(kids).map(function (x) {
+                var n = emps().filter(function (e) { return active(e) && empDepts(e).indexOf(x.name) !== -1; }).length;
+                return '<button class="btn sm' + (x.name === d.name ? ' teal' : '') + '" onclick="HR.deptTab(\'' + esc(x.name) + '\')">' + (x.parent ? (x.line === 'Personal' ? '🏠 ' : '🏢 ') + esc(x.line) : '📁 All of ' + esc(x.name)) + ' (' + n + ')</button>'; }).join('') + '</div>' : '') +
             '<div class="two" style="padding:16px;gap:16px;">' +
             '<div><h3 style="margin:0 0 8px;font-size:14px;">📋 Duties of the ' + esc(d.name) + ' department</h3>' +
               (d.duties.length ? d.duties.map(function (x, i) {
                   return '<div class="chk"><span style="color:var(--muted);font-weight:700;width:18px;">' + (i + 1) + '.</span><input class="in" style="flex:1;" value="' + esc(x.text) + '" onchange="HR.editDuty(' + i + ',this.value)">' +
                     '<button class="btn sm" title="Move up" onclick="HR.moveDuty(' + i + ',-1)">↑</button><button class="btn sm" title="Remove" onclick="HR.rmDuty(' + i + ')">✕</button></div>'; }).join('') : '<p class="note">No duties yet.</p>') +
               '<div style="display:flex;gap:8px;margin-top:10px;"><input class="in" id="newDuty" placeholder="Add a duty, e.g. Call every lead within 15 minutes" onkeydown="if(event.key===\'Enter\')HR.addDuty()"><button class="btn teal" onclick="HR.addDuty()">＋ Add duty</button></div>' +
-              '<p class="note" style="margin-top:8px;">Everyone in this department gets these duties on their profile and on their My Profile page.</p></div>' +
+              '<p class="note" style="margin-top:8px;">' + (d.parent ? 'People in ' + esc(d.name) + ' get these duties plus every ' + esc(d.parent) + ' duty.' : (kids.length ? 'Shared duties: everyone in ' + esc(d.name) + ', Personal or Commercial, gets these.' : 'Everyone in this department gets these duties on their profile and on their My Profile page.')) + '</p></div>' +
             '<div><h3 style="margin:0 0 8px;font-size:14px;">👤 People in ' + esc(d.name) + ' (' + members.length + ')</h3>' +
               (members.length ? members.map(function (e) { return '<div class="li" style="padding:8px 0;"><div class="avatar">' + esc(initials(e)) + '</div><span class="sp" style="cursor:pointer;" onclick="HR.openEmp(\'' + e.id + '\',\'job\')"><b>' + esc(full(e)) + '</b><div class="note">' + esc(e.jobTitle || '') + ' · also in: ' + esc(empDepts(e).filter(function (x) { return x !== d.name; }).join(', ') || '—') + '</div></span><button class="btn sm" onclick="HR.deptMember(\'' + e.id + '\',false)">Remove</button></div>'; }).join('') : '<p class="note">Nobody yet.</p>') +
               (others.length ? '<div style="display:flex;gap:8px;margin-top:10px;"><select class="in" id="addMember">' + others.map(function (e) { return '<option value="' + e.id + '">' + esc(full(e)) + '</option>'; }).join('') + '</select><button class="btn teal" onclick="HR.deptMember(document.getElementById(\'addMember\').value,true)">＋ Add</button></div>' : '') +
@@ -501,7 +526,7 @@
         } else if (empTab === 'job') {
             var myD = empDepts(e);
             b = '<h4 class="sec" style="margin-top:4px;">Departments</h4><div style="display:flex;gap:6px;flex-wrap:wrap;margin:6px 0 4px;">' + deptNames().map(function (d) {
-                    return '<label class="chk" style="margin:0;border:1px solid var(--line);border-radius:999px;padding:5px 12px;font-weight:600;"><input type="checkbox" data-dept="' + esc(d) + '"' + (myD.indexOf(d) !== -1 ? ' checked' : '') + ' onchange="HR.empTab(\'job\')"> ' + (DEPT_ICONS[d] || '') + ' ' + esc(d) + '</label>'; }).join('') + '</div>' +
+                    return (deptCfg().list.some(function (x) { return x.name === d && !x.parent; }) ? '<div style="flex-basis:100%;height:0;"></div>' : '') + '<label class="chk" style="margin:0;border:1px solid var(--line);border-radius:999px;padding:5px 12px;font-weight:600;"><input type="checkbox" data-dept="' + esc(d) + '"' + (myD.indexOf(d) !== -1 ? ' checked' : '') + ' onchange="HR.empTab(\'job\')"> ' + deptIcon(d) + ' ' + esc(d) + '</label>'; }).join('') + '</div>' +
                 '<h4 class="sec">Duties</h4>' + (empDuties(e).filter(function (x) { return x.dept !== 'Personal'; }).map(function (x) { return '<div class="chk" style="padding:6px 0;"><span class="pill b" style="font-size:10px;">' + esc(x.dept) + '</span><span class="sp">' + esc(x.text) + '</span></div>'; }).join('') || '<p class="note">Tick a department above to give this person its duties.</p>') +
                 '<label for="f_extraDutiesText">Extra duties just for this person (one per line)</label><textarea class="in" id="f_extraDutiesText" style="min-height:70px;">' + esc((e.extraDuties || []).join('\n')) + '</textarea>' +
                 '<h4 class="sec">Job</h4><div class="fg">' + fld('jobTitle', 'Job title', e.jobTitle) + fld('location', 'Office', e.location, null, LOCATIONS) +
