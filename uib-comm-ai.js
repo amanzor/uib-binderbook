@@ -49,7 +49,27 @@
             return t;
         }
         Object.keys(agents).forEach(function (k) { tidy(agents[k]); });
-        return { generated: new Date().toISOString().slice(0, 10), months: months, agency: tidy(agency), agents: agents };
+        return { generated: new Date().toISOString().slice(0, 10), months: months, agency: tidy(agency), agents: agents, agentPay: computePay(months) };
+    }
+
+    // ── Agent pay from the app's own flat-fee calculator (same numbers as My Commissions) ──
+    function computePay(months) {
+        var out = {};
+        try {
+            if (typeof SPECIAL_COMMISSION_RULES === 'undefined' || typeof _specialCommissionRows !== 'function') return out;
+            Object.keys(SPECIAL_COMMISSION_RULES).forEach(function (agent) {
+                var pay = { byMonth: {}, total: 0 };
+                (months || []).forEach(function (m) {
+                    if (typeof _specialRuleApplies === 'function' && !_specialRuleApplies(agent, m)) return;
+                    var r = _specialCommissionRows(agent, m) || {};
+                    pay.byMonth[m] = { lines: (r.rows || []).map(function (x) { return { type: x.label, count: x.count, rate: x.rate, perMonth: !!x.monthly, amount: r2(x.amount) }; }), total: r2(r.total) };
+                    pay.total += +r.total || 0;
+                });
+                pay.total = r2(pay.total);
+                if (Object.keys(pay.byMonth).length) out[agent] = pay;
+            });
+        } catch (e) { /* pay is optional */ }
+        return out;
     }
 
     var PLAYBOOK = [
@@ -62,6 +82,7 @@
         '- Flag useful things: months with zero activity, sudden drops, low commission rates, carriers concentrated in one agent, a large unassigned amount that should be matched to agents.',
         '- If the summary does not contain what is asked (e.g. a month that was not uploaded), say so and say which upload would answer it.',
         '- For a "full report", include: agency totals, ranking of agents, month-by-month trend, top carriers, top lines, and 3 recommended actions.',
+        '- "agentPay" is each flat-fee agent\'s pay already calculated by the app (count × rate per type, e.g. New business $15, Rewrite $10, cleared Underwriting $10, Renewal $5). When asked what such an agent earned or is owed, use agentPay exactly and show the count × rate lines. Never invent a rate.',
         '- Be concise. No preamble.'
     ].join('\n');
 
@@ -129,6 +150,7 @@
         ['🏆 Rank agents', 'Rank all agents by commission and premium, with their average commission rate.'],
         ['📅 Month vs month', 'Compare each month to the month before, for the agency and for each agent.'],
         ['🏢 By carrier', 'Which carriers pay us the most, and which agent writes the most with each?'],
+        ['💵 Agent pay', 'What does each agent earn per month under their pay rules, with the count × rate breakdown?'],
         ['⚠️ Red flags', 'What problems or red flags do you see in these commissions?']
     ];
     function open() {

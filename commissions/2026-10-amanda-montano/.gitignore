@@ -1,0 +1,7 @@
+# Source statements, the binder export and intermediates are not committed
+# (client PII / office source documents / regenerable).
+oct/
+work/
+raw_*.json
+*.json
+__pycache__/
