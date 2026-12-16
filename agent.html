@@ -4,24 +4,25 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>UIB My Profile</title>
-    <script src="uib-config.js?v=20261022a"></script>
-    <script src="uib-auth.js?v=20261113m"></script>
-    <script src="uib-audit.js?v=20261013j"></script>
+    <script src="/uib-config.js?v=20261022a"></script>
+    <script src="/uib-auth.js?v=20261113m"></script>
+    <script src="/uib-audit.js?v=20261013j"></script>
     <link rel="icon" type="image/x-icon" href="/favicon.ico?v=20261110a">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
     <style>
-        :root { --navy:#0f172a; --slate:#334155; --line:#e2e8f0; --bg:#f1f5f9; --muted:#64748b; --teal:#0f766e; --blue:#1d4ed8; }
+        :root { --navy:#0f172a; --slate:#334155; --line:#e2e8f0; --bg:#f1f5f9; --muted:#64748b; --teal:#0f766e; --blue:#0f766e; }
         * { box-sizing:border-box; }
         body { margin:0; font-family:Inter, system-ui, sans-serif; background:var(--bg); color:var(--navy); }
-        header { background:linear-gradient(135deg,#0d1f3c,#1d4ed8); color:#fff; padding:18px 24px; display:flex; align-items:center; gap:12px; flex-wrap:wrap; }
+        header { background:linear-gradient(135deg,#042f2e,#0f766e 60%,#14b8a6); color:#fff; padding:18px 24px; display:flex; align-items:center; gap:12px; flex-wrap:wrap; }
         header h1 { margin:0; font-size:20px; font-weight:800; flex:1; }
         header small { display:block; font-weight:500; font-size:12px; opacity:.8; }
         .hbtn { background:rgba(255,255,255,.14); color:#fff; border:1px solid rgba(255,255,255,.3); padding:8px 14px; border-radius:10px; font-weight:700; font-size:13px; cursor:pointer; text-decoration:none; }
         main { max-width:980px; margin:0 auto; padding:20px 16px 60px; }
         .card { background:#fff; border:1px solid var(--line); border-radius:16px; box-shadow:0 6px 20px rgba(15,23,42,.06); overflow:hidden; }
-        .top { display:flex; gap:16px; align-items:center; padding:18px 20px; border-bottom:1px solid var(--line); }
-        .avatar { width:56px; height:56px; border-radius:50%; background:linear-gradient(135deg,#0f172a,#1d4ed8); color:#fff; display:flex; align-items:center; justify-content:center; font-weight:800; font-size:19px; flex-shrink:0; }
+        .top { display:flex; gap:16px; align-items:center; padding:16px 20px; background:linear-gradient(135deg,#042f2e,#0f766e); color:#fff; }
+        .top .note { color:rgba(255,255,255,.8); } .top .avatar { background:rgba(255,255,255,.18); border:2px solid rgba(255,255,255,.4); }
+        .avatar { width:56px; height:56px; border-radius:50%; background:linear-gradient(135deg,#042f2e,#0f766e); color:#fff; display:flex; align-items:center; justify-content:center; font-weight:800; font-size:19px; flex-shrink:0; }
         .top h2 { margin:0; font-size:20px; } .top .note { margin-top:3px; }
         .tabs { display:flex; gap:2px; border-bottom:1px solid var(--line); padding:0 12px; overflow-x:auto; }
         .tabs button { background:none; border:none; padding:12px 14px; font:inherit; font-size:13px; font-weight:600; color:var(--muted); cursor:pointer; border-bottom:2.5px solid transparent; white-space:nowrap; }
@@ -67,9 +68,9 @@
 </head>
 <body>
 <header>
-    <h1>👤 My Profile <small>Your personal, licensing and HR information</small></h1>
-    <a class="hbtn" id="hrLink" href="./hr" style="display:none;">Human Resources</a>
-    <a class="hbtn" href="./">← Binder Book</a>
+    <h1 id="pgTitle">👤 My Profile <small>Your personal, licensing and HR information</small></h1>
+    <a class="hbtn" id="hrLink" href="/hr" style="display:none;">Human Resources</a>
+    <a class="hbtn" href="/">← Binder Book</a>
 </header>
 <button id="maxBtn" style="display:none;" onclick="MXA.toggle()">🤖 Max AI · HR</button>
 <div id="maxPanel">
@@ -113,13 +114,24 @@
             return fetch(url, o);
         });
     }
+    // Each person's page lives at /hr/<firstname+lastname>, e.g. /hr/albertomanzor.
+    function slugOf(e) { return ((e.firstName || '') + (e.lastName || '')).toLowerCase().replace(/[^a-z0-9]/g, ''); }
+    var pathSlug = (location.pathname.match(/^\/hr\/([^\/?#]+)/) || [])[1] || '';
     function load() {
         var em = encodeURIComponent(String(me.email || '').toLowerCase());
-        return call(rest() + '?select=key,value&key=like.emp:*&value->>email=ilike.' + em).then(function (r) {
+        // Admins may open anyone's page by its address; everyone else always gets their own.
+        var url = (isAdmin && pathSlug) ? rest() + '?select=key,value&key=like.emp:*' : rest() + '?select=key,value&key=like.emp:*&value->>email=ilike.' + em;
+        return call(url).then(function (r) {
             if (r.status === 404) throw { setup: true };
             if (!r.ok) throw new Error('HTTP ' + r.status); return r.json();
         }).then(function (rows) {
-            emp = rows[0] && rows[0].value;
+            if (isAdmin && pathSlug) {
+                var hit = rows.filter(function (x) { return slugOf(x.value) === pathSlug.toLowerCase(); })[0]
+                    || rows.filter(function (x) { return String(x.value.email || '').toLowerCase() === String(me.email || '').toLowerCase(); })[0];
+                emp = hit && hit.value;
+            } else emp = rows[0] && rows[0].value;
+            if (emp && pathSlug.toLowerCase() !== slugOf(emp)) try { history.replaceState(null, '', '/hr/' + slugOf(emp)); } catch (x) {}
+            if (emp) document.title = ((emp.firstName || '') + ' ' + (emp.lastName || '')).trim() + ' · UIB';
             if (!emp) return;
             return call(rest() + '?select=key,value&value->>empId=eq.' + encodeURIComponent(emp.id) + '&or=(key.like.pto:*,key.like.rev:*,key.like.doc:*)')
                 .then(function (r) { return r.ok ? r.json() : []; }).then(function (rows) {
@@ -267,13 +279,14 @@
 
     function gate(h) { $('app').innerHTML = '<div class="gate">' + h + '</div>'; }
     function boot() {
-        if (!A() || !A().isSignedIn() || !A().user()) return gate('<h2 style="margin-top:0;">Please sign in</h2><p class="note">Sign in to the Binder Book first.</p><a class="btn blue" href="./" style="text-decoration:none;display:inline-block;">Go to sign in</a>');
+        if (!A() || !A().isSignedIn() || !A().user()) return gate('<h2 style="margin-top:0;">Please sign in</h2><p class="note">Sign in to the Binder Book first.</p><a class="btn blue" href="/" style="text-decoration:none;display:inline-block;">Go to sign in</a>');
         me = A().user(); isAdmin = !!(A().isAdmin && A().isAdmin());
         if (isAdmin) $('hrLink').style.display = '';
         load().then(function () {
             if (!emp) return gate('<h2 style="margin-top:0;">No HR profile yet</h2><p class="note">There is no HR record for <b>' + esc(me.email) + '</b> yet' + (isAdmin ? '. Add yourself in Human Resources (use this email as the work email).' : ', or self-service hasn\'t been switched on. Ask an admin to add you in Human Resources with this work email.') + '</p>' +
-                (isAdmin ? '<a class="btn blue" href="./hr" style="text-decoration:none;display:inline-block;">Open Human Resources</a>' : '<a class="btn" href="./" style="text-decoration:none;display:inline-block;">Back to the Binder Book</a>'));
+                (isAdmin ? '<a class="btn blue" href="/hr" style="text-decoration:none;display:inline-block;">Open Human Resources</a>' : '<a class="btn" href="/" style="text-decoration:none;display:inline-block;">Back to the Binder Book</a>'));
             emp.licenses = emp.licenses || []; render(); document.getElementById('maxBtn').style.display = '';
+            if (String(emp.email || '').toLowerCase() !== String(me.email || '').toLowerCase()) $('pgTitle').innerHTML = '👤 ' + esc(((emp.firstName || '') + ' ' + (emp.lastName || '')).trim()) + ' <small>Admin view — changes save to this employee\'s HR file</small>';
         }).catch(function (e) {
             if (e && e.setup) return gate('<h2 style="margin-top:0;">Not set up yet</h2><p class="note">An admin needs to finish the HR setup first.</p>');
             gate('<h2 style="margin-top:0;">Could not load your profile</h2><p class="note">' + esc(e.message || e) + '</p><button class="btn" onclick="location.reload()">Try again</button>');
