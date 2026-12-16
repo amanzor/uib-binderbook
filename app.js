@@ -27,7 +27,7 @@ const _SB_HEADERS = {
 //  the new file. APP_BUILD must be a monotonically increasing integer
 //  (yyyymmdd, plus a trailing digit if you ship twice in a day).
 // ============================================================
-const APP_BUILD = 202612160;
+const APP_BUILD = 202612161;
 
 let _appOutdated = false;
 // Check for a newer published build as soon as any page opens, so a phone
@@ -7727,6 +7727,19 @@ function _myCommMonths(agent) {
         const m = k.slice(i + 1), sm = led[k] && led[k].summary;
         if (!out[m]) out[m] = { total: sm ? Number(sm.netToAgent) || 0 : 0, count: 0, net: true };
     });
+    // Flat-fee agent: months on the flat rule show the flat statement total.
+    if (SPECIAL_COMMISSION_RULES[agent]) {
+        CS_MONTH_NAMES.forEach(mn => {
+            const years = new Set(Object.keys(out).map(_csYearOf).filter(Boolean)); years.add(new Date().getFullYear());
+            years.forEach(y => {
+                const label = mn + ' ' + y;
+                if (!_specialRuleApplies(agent, label)) return;
+                const r = _specialCommissionRows(agent, label);
+                if (r.total) out[label] = { total: r.total, count: r.rows.filter(x => !x.monthly).reduce((t, x) => t + x.count, 0) };
+                else delete out[label];
+            });
+        });
+    }
     return out;
 }
 
@@ -8081,34 +8094,37 @@ function loadAgentCommissionData() {
 // Some agents are paid a flat dollar amount per transaction instead of the
 // percentage-based agency/agent split. Scoped to the current month (ET),
 // matching the rest of the My Commissions view.
-// Agents whose personal auto book Amanda services. Their renewals are her
-// work even though the policies are written under their names.
-const RENEWAL_SERVICE_AGENTS = ['Uriel Rendon', 'Alberto Manzor', 'Randy Diaz'];
-
 const SPECIAL_COMMISSION_RULES = {
+    // Amanda Montano — flat fees (owner, 12/16/2026):
+    //   New business $15 · Rewrite $10 · Cleared underwriting $10 ·
+    //   Renewals and requotes $5 each · $500 licensing fee per month,
+    //   which is charged to Jorge Castro (see SPECIAL_MONTHLY_CHARGES).
+    // New business, rewrites and underwriting are counted from her own
+    // entries; renewals and requotes are the interactions she recorded on the
+    // AMS Renewals page (a note on the policy: "Renewed effective…", "Requote").
     'Amanda Montano': {
         label: "Amanda's Commission Rule",
+        from: '2026-11',   // flat fees apply from this month; earlier months stay carrier-statement based
         policyItems: [
-            { label: 'New Business', rate: 15, match: pt => /^new/i.test(pt) },
-            { label: 'Renew A-B',    rate: 10, match: pt => (pt || '').trim().toLowerCase() === 'renew a-b' },
-            { label: 'Rewrites',     rate: 10, match: pt => /^rewrite/i.test((pt || '').trim()) }
+            { label: 'New Business', rate: 15, match: pt => /^new/i.test((pt || '').trim()) },
+            { label: 'Rewrites',     rate: 10, match: pt => /^rewrite/i.test((pt || '').trim()) || (pt || '').trim().toLowerCase() === 'renew a-b' }
         ],
         underwriting: { label: 'Cleared Underwriting', rate: 10 },
-        // Paid on renewals she services, which is not the same set as the
-        // policies written under her name: her own renewals, plus the whole
-        // personal auto book of the three agents whose service she handles.
-        bookItems: [{
-            label: 'Renewals Serviced',
-            rate: 5,
-            note: 'her renewals + all personal auto for Uriel Rendon, Alberto Manzor, Randy Diaz',
-            match: (e, agent) => {
-                const type = String(e.policyType || '').trim().toLowerCase();
-                if (e.agent === agent) return type === 'renewal';
-                if (RENEWAL_SERVICE_AGENTS.indexOf(e.agent) === -1) return false;
-                return /personal\s*auto/i.test(String(e.lineOfBusiness || ''));
-            }
-        }]
+        // AMS Renewals interactions: notes written by the agent on any policy.
+        // A policy renewed twice in a month (two entries, one policy #) pays once.
+        memoItems: [
+            { label: 'Renewals (AMS Renewals)', rate: 5, note: 'renewals she completed on the AMS Renewals page', match: t => /^renewed effective/i.test(t) },
+            { label: 'Requotes (AMS Renewals)', rate: 5, note: 'requotes she logged on the AMS Renewals page',    match: t => /requote/i.test(t) && !/^renewed effective/i.test(t) }
+        ],
+        monthlyItems: [
+            { label: 'Licensing fee', amount: 500, note: 'paid by Jorge Castro — deducted from his statement' }
+        ]
     }
+};
+
+// Fixed monthly charges taken off an agent's statement.
+const SPECIAL_MONTHLY_CHARGES = {
+    'Jorge Castro': [{ label: 'Licensing fee paid to Amanda Montano', amount: 500, from: '2026-11' }]
 };
 
 function _tsMonthLabelET(ts) {
@@ -8134,15 +8150,18 @@ function _specialCommissionRows(agent, monthLabel) {
         rows.push({ label: item.label, count, rate: item.rate, amount });
     });
 
-    // Rows counted across the whole book rather than the agent's own entries.
-    // Deduped by id so a policy cannot be paid on twice if a rule widens.
-    (rule.bookItems || []).forEach(item => {
+    // AMS Renewals interactions: notes this agent wrote on policies in the month.
+    // Deduped per item by policy number (or entry id) so a renewal is paid once.
+    (rule.memoItems || []).forEach(item => {
         const seen = new Set();
         allData.forEach(e => {
-            if (_entryMonth(e) !== monthLabel) return;
-            if (!item.match(e, agent)) return;
-            const id = e.id != null ? String(e.id) : JSON.stringify([e.policyNumber, e.customerName, e.entryDate]);
-            seen.add(id);
+            if (!Array.isArray(e.memos)) return;
+            e.memos.forEach(m => {
+                if (!m || m.by !== agent || !m.at || _tsMonthLabelET(m.at) !== monthLabel) return;
+                if (!item.match(String(m.text || ''))) return;
+                const pol = String(e.policyNumber || '').replace(/[^0-9A-Za-z]/g, '').toUpperCase();
+                seen.add(pol || (e.id != null ? 'id' + e.id : JSON.stringify([e.customerName, m.at])));
+            });
         });
         const amount = seen.size * item.rate;
         total += amount;
@@ -8164,18 +8183,42 @@ function _specialCommissionRows(agent, monthLabel) {
         rows.push({ label: rule.underwriting.label, count: uwCount, rate: rule.underwriting.rate, amount });
     }
 
+    // Fixed monthly amounts (e.g. the licensing fee).
+    (rule.monthlyItems || []).forEach(item => {
+        total += item.amount;
+        rows.push({ label: item.label, count: 1, rate: item.amount, amount: item.amount, note: item.note, monthly: true });
+    });
+
     return { rows, total };
 }
 
-function renderSpecialCommissionPanel(agent) {
-    const panel = document.getElementById('specialCommissionPanel');
-    if (!panel) return;
+// "November 2026" -> "2026-11" (empty when the label is not a month).
+function _monthLabelKey(label) {
+    const p = String(label || '').split(' '), i = CS_MONTH_NAMES.indexOf(p[0]);
+    return i < 0 || !p[1] ? '' : p[1] + '-' + String(i + 1).padStart(2, '0');
+}
+// Is this agent paid on the flat-fee rule in this month?
+function _specialRuleApplies(agent, monthLabel) {
+    const rule = SPECIAL_COMMISSION_RULES[agent], k = _monthLabelKey(monthLabel);
+    return !!rule && !!k && (!rule.from || k >= rule.from);
+}
+// Fixed monthly charges that apply to this agent in this month.
+function _monthlyChargesFor(agent, monthLabel) {
+    const k = _monthLabelKey(monthLabel);
+    return (SPECIAL_MONTHLY_CHARGES[agent] || []).filter(c => k && (!c.from || k >= c.from));
+}
+function _monthlyChargesHtml(agent, monthLabel) {
+    const charges = _monthlyChargesFor(agent, monthLabel);
+    if (!charges.length) return '';
+    const money = v => `$${(v || 0).toFixed(2)}`;
+    return `<div style="margin-top:16px;background:#fef2f2;border:1.5px solid #fca5a5;border-radius:14px;padding:14px 18px;">
+        <div style="font-size:14px;font-weight:800;color:#991b1b;margin-bottom:6px;">Monthly charges deducted from this statement — ${monthLabel}</div>
+        ${charges.map(c => `<div style="display:flex;justify-content:space-between;font-size:13px;color:#7f1d1d;"><span>${c.label}</span><b style="font-family:monospace;">(${money(c.amount)})</b></div>`).join('')}
+    </div>`;
+}
+// The flat-fee statement box for one agent and month.
+function _specialCommissionHtml(agent, monthLabel) {
     const rule = SPECIAL_COMMISSION_RULES[agent];
-    if (!rule) { panel.style.display = 'none'; panel.innerHTML = ''; return; }
-
-    // Follows the selected Month filter (defaults to the current month).
-    const monthLabel = _selectedCommMonthLabel();
-
     const { rows, total } = _specialCommissionRows(agent, monthLabel);
 
     const $ = v => `$${(v || 0).toFixed(2)}`;
@@ -8183,11 +8226,11 @@ function renderSpecialCommissionPanel(agent) {
         <tr>
             <td style="padding:10px 14px;font-weight:600;color:#3730a3;">${r.label}${r.note ? `<div style="font-weight:400;font-size:11px;color:#64748b;margin-top:2px;">${r.note}</div>` : ''}</td>
             <td style="padding:10px 14px;text-align:center;color:#475569;">${r.count}</td>
-            <td style="padding:10px 14px;text-align:center;color:#475569;">$${r.rate.toFixed(2)} each</td>
+            <td style="padding:10px 14px;text-align:center;color:#475569;">$${r.rate.toFixed(2)} ${r.monthly ? 'per month' : 'each'}</td>
             <td style="padding:10px 14px;text-align:right;font-weight:700;font-family:monospace;color:#166534;">${$(r.amount)}</td>
         </tr>`).join('');
 
-    panel.innerHTML = `
+    return `
         <div style="background:linear-gradient(135deg,#eef2ff,#e0e7ff);border:1.5px solid #a5b4fc;border-radius:14px;padding:18px 20px;box-shadow:0 1px 3px rgba(0,0,0,.06);">
             <div style="display:flex;align-items:center;gap:10px;margin-bottom:6px;flex-wrap:wrap;">
                 <span style="font-size:16px;font-weight:800;color:#3730a3;">⭐ ${rule.label}</span>
@@ -8214,6 +8257,24 @@ function renderSpecialCommissionPanel(agent) {
                 </table>
             </div>
         </div>`;
+}
+
+function renderSpecialCommissionPanel(agent) {
+    const panel = document.getElementById('specialCommissionPanel');
+    if (!panel) return;
+    const rule = SPECIAL_COMMISSION_RULES[agent];
+    if (!rule && _monthlyChargesFor(agent, _selectedCommMonthLabel()).length) {
+        // Percentage-based agent with a fixed monthly charge: show it above the statement.
+        panel.innerHTML = _monthlyChargesHtml(agent, _selectedCommMonthLabel());
+        panel.style.display = 'block';
+        return;
+    }
+    if (!rule) { panel.style.display = 'none'; panel.innerHTML = ''; return; }
+
+    // Follows the selected Month filter (defaults to the current month).
+    const monthLabel = _selectedCommMonthLabel();
+
+    panel.innerHTML = _specialCommissionHtml(agent, monthLabel);
     panel.style.display = 'block';
     if (window.refreshIcons) refreshIcons();
 }
@@ -9430,7 +9491,13 @@ function csRenderAgentView() {
 
     const monthBtns = CS_MONTH_NAMES.map(mn => {
         const label = mn + ' ' + csViewYear;
-        const d = info.months[label];
+        let d = info.months[label];
+        if (csViewAgent !== '__ALL__' && _specialRuleApplies(csViewAgent, label)) {
+            // Flat-fee agent: the card shows the flat statement, not carrier statements.
+            const r = _specialCommissionRows(csViewAgent, label);
+            const n = r.rows.filter(x => !x.monthly).reduce((t, x) => t + x.count, 0);
+            d = r.total ? { total: r.total, count: n } : undefined;
+        }
         const on = label === csViewMonth;
         const ai = `<div style="margin-top:6px;"><button onclick="event.stopPropagation();openCommissionUploadModal('${label}')" title="Calculate commissions from a statement for ${label}"
             style="padding:3px 9px;border-radius:999px;border:1px solid ${on ? 'rgba(255,255,255,.5)' : '#fed7aa'};background:${on ? 'rgba(255,255,255,.15)' : '#fff7ed'};color:${on ? '#fff' : '#c2410c'};font-size:11px;font-weight:700;cursor:pointer;">✨ AI</button></div>`;
@@ -9793,6 +9860,20 @@ function _csSummaryDashHtml(month) {
 }
 
 function csRenderAgentDash(month, boxId) {
+    const box = document.getElementById(boxId || 'csAgentDash');
+    if (!box) return;
+    if (month && csViewAgent && csViewAgent !== '__ALL__' && _specialRuleApplies(csViewAgent, month)) {
+        // Flat-fee agent: show the flat statement (counts x fees + monthly items).
+        box.innerHTML = `<div style="margin-top:16px;">${_specialCommissionHtml(csViewAgent, month)}</div>` + _csLedgerPanelsHtml(month);
+        if (window.refreshIcons) refreshIcons();
+        return;
+    }
+    _csRenderAgentDashBase(month, boxId);
+    // Fixed monthly charges (e.g. the licensing fee paid to Amanda) show on the payer's dashboard.
+    if (month && csViewAgent && csViewAgent !== '__ALL__') box.insertAdjacentHTML('beforeend', _monthlyChargesHtml(csViewAgent, month));
+}
+
+function _csRenderAgentDashBase(month, boxId) {
     const box = document.getElementById(boxId || 'csAgentDash');
     if (!box) return;
     if (!month) { box.innerHTML = ''; return; }

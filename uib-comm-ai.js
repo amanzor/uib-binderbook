@@ -179,7 +179,7 @@
 
         return {
             generated: new Date().toISOString().slice(0, 10), months: months, agency: tidy(agency), agents: agents,
-            payouts: payouts, rules: rules, documents: null,
+            payouts: payouts, rules: rules, agentPay: computePay(months), documents: null,
             unclaimedByAgent: unclaimed, disputedByAgent: disputed,
             lineColumns: ['id', 'month', 'client', 'policy', 'carrier', 'transaction', 'commission', 'premium', 'creditedTo', 'bookAgent', 'bookMatch'],
             lines: lines,
@@ -216,6 +216,26 @@
         s.documents = docs;
     }
 
+    // ── Agent pay from the app's own flat-fee calculator (same numbers as My Commissions) ──
+    function computePay(months) {
+        var out = {};
+        try {
+            if (typeof SPECIAL_COMMISSION_RULES === 'undefined' || typeof _specialCommissionRows !== 'function') return out;
+            Object.keys(SPECIAL_COMMISSION_RULES).forEach(function (agent) {
+                var pay = { byMonth: {}, total: 0 };
+                (months || []).forEach(function (m) {
+                    if (typeof _specialRuleApplies === 'function' && !_specialRuleApplies(agent, m)) return;
+                    var r = _specialCommissionRows(agent, m) || {};
+                    pay.byMonth[m] = { lines: (r.rows || []).map(function (x) { return { type: x.label, count: x.count, rate: x.rate, perMonth: !!x.monthly, amount: r2(x.amount) }; }), total: r2(r.total) };
+                    pay.total += +r.total || 0;
+                });
+                pay.total = r2(pay.total);
+                if (Object.keys(pay.byMonth).length) out[agent] = pay;
+            });
+        } catch (e) { /* pay is optional */ }
+        return out;
+    }
+
     var PLAYBOOK = [
         'You are Max AI, the commission analyst for Universal Insurance Brokers (UIB), a Florida insurance agency.',
         'You get JSON covering the whole Commission Statements section. Treat it as the source of truth; never invent numbers.',
@@ -240,6 +260,7 @@
         '- Flag useful things: months with zero activity, sudden drops, low commission rates, carriers concentrated in one agent, a large unassigned amount, agents\' clients that are unassigned or credited to someone else.',
         '- If the data does not contain what is asked (e.g. a month that was not uploaded), say so and say which upload would answer it.',
         '- For a "full report", include: agency totals, ranking of agents, month-by-month trend, top carriers, top lines, and 3 recommended actions.',
+        '- "agentPay" is each flat-fee agent\'s pay already calculated by the app (count × rate per type, e.g. New business $15, Rewrite $10, cleared Underwriting $10, Renewal $5). When asked what such an agent earned or is owed, use agentPay exactly and show the count × rate lines. Never invent a rate.',
         '- Be concise. No preamble.'
     ].join('\n');
 
@@ -412,6 +433,7 @@
         ['🏢 By carrier', 'Which carriers pay us the most, and which agent writes the most with each?'],
         ['🔎 Agents\' missing clients', 'For each agent, find statement lines that are their Binder Book clients but are unassigned or credited to someone else. Show the totals by agent and month, and propose crediting the policy-number matches.'],
         ['📄 Documents', 'Which months have statement files uploaded, and which of them are not calculated into lines yet?'],
+        ['💵 Agent pay', 'What does each agent earn per month under their pay rules, with the count × rate breakdown?'],
         ['⚠️ Red flags', 'What problems or red flags do you see in these commissions?']
     ];
     function info(s) {
