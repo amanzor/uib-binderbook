@@ -208,6 +208,13 @@
         if (c && Array.isArray(c.list)) return c;
         return { id: 'positions', list: DEFAULT_POSITIONS.map(function (x, i) { return { id: 'pos' + i, name: x[0], dept: x[1], desc: x[2] }; }) };
     }
+    // Login roster + every HR employee (e.g. Guillermo, who isn't in the login roster) + the current value.
+    function agentNameOptions(e) {
+        var out = Object.values((window.UIBAuth && A().KNOWN_AGENTS) || {});
+        emps().forEach(function (x) { if (x.status !== 'Terminated') out.push(x.agentName || full(x)); });
+        if (e && e.agentName) out.push(e.agentName);
+        return out.filter(function (v, i, a) { return v && a.indexOf(v) === i; }).sort();
+    }
     function posNames() { return posCfg().list.map(function (x) { return x.name; }); }
     var LICENSE_TYPES = ['2-20 General Lines (P&C)', '4-40 Customer Rep', '2-15 Life, Health & Annuity', '2-40 Health', '4-40 Personal Lines', 'Adjuster', 'Other'];
     var PTO_TYPES = ['Vacation', 'Sick', 'Personal', 'Bereavement', 'Jury duty', 'Unpaid'];
@@ -577,7 +584,7 @@
                 '<h4 class="sec">Job</h4><div class="fg">' + fld('jobTitle', 'Job title (position)', e.jobTitle, null, (function () { var n = posNames(); return e.jobTitle && n.indexOf(e.jobTitle) === -1 ? n.concat([e.jobTitle]) : n; })()) + fld('location', 'Office', e.location, null, LOCATIONS) +
                 fld('manager', 'Reports to', e.manager, null, emps().filter(function (x) { return x.id !== e.id; }).map(full)) + fld('status', 'Status', e.status, null, ['Active', 'On leave', 'Candidate', 'Terminated']) +
                 fld('employmentType', 'Employment type', e.employmentType, null, ['Full-time (W-2)', 'Part-time (W-2)', '1099 Contractor', 'Intern']) +
-                fld('hireDate', 'Hire date', e.hireDate, 'date') + fld('agentName', 'Agent name in the Binder Book', e.agentName, null, (window.UIBAuth && Object.values(A().KNOWN_AGENTS || {}).filter(function (v, i, a) { return a.indexOf(v) === i; })) || []) +
+                fld('hireDate', 'Hire date', e.hireDate, 'date') + fld('agentName', 'Agent name in the Binder Book', e.agentName, null, agentNameOptions(e)) +
                 fld('workSchedule', 'Schedule', e.workSchedule) + '</div>' +
                 '<h4 class="sec">Pay</h4><div class="fg">' + fld('payType', 'Pay type', e.payType, null, ['Hourly', 'Salary', 'Commission only', 'Salary + commission', 'Hourly + commission']) +
                 fld('payRate', 'Rate ($/hr or $/yr)', e.payRate, 'number') + fld('commissionSplit', 'Commission split (%)', e.commissionSplit, 'number') +
