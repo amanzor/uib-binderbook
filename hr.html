@@ -132,8 +132,8 @@
     var daysUntil = function (d) { if (!d) return null; return Math.round((new Date(d + 'T12:00:00') - new Date(today() + 'T12:00:00')) / 864e5); };
 
     var LOCATIONS = ['Hialeah Office', 'Doral Office', 'Boca Raton', 'Remote'];
-    var DEPTS = ['Sales', 'Retention', 'HR', 'Management', 'Administration', 'Underwriting', 'Customer Service'];
-    var DEPT_ICONS = { Sales: '💼', Retention: '🔁', HR: '👥', Management: '🧭', Administration: '🗂️', Underwriting: '📋', 'Customer Service': '🎧' };
+    var DEPTS = ['Sales', 'Retention', 'HR', 'Management', 'Administration', 'Underwriting', 'Customer Service', 'IT'];
+    var DEPT_ICONS = { Sales: '💼', Retention: '🔁', HR: '👥', Management: '🧭', Administration: '🗂️', Underwriting: '📋', 'Customer Service': '🎧', IT: '💻' };
     var DEFAULT_DUTIES = {
         Sales: ['Quote and write new personal and commercial policies', 'Follow up on leads and prospects', 'Enter every sale in Daily Sales Entry the same day', 'Collect down payments and signed applications'],
         Retention: ['Call clients 30–60 days before renewal', 'Re-shop policies with a big renewal increase', 'Save cancellations and non-pay notices', 'Log every renewal outcome in the AMS'],
@@ -141,12 +141,17 @@
         Management: ['Set monthly production goals', 'Review agent production and commissions', 'Approve changes, discounts and exceptions', 'Run team meetings and coaching'],
         Administration: ['Reconcile carrier commission statements', 'Process payments and deposits', 'Keep carrier and MGA appointments current', 'Office supplies, vendors and IT tickets'],
         Underwriting: ['Review applications for missing documents', 'Order inspections and MVRs', 'Clear underwriting requests from carriers before the deadline', 'Upload proof of prior, binders and dec pages'],
-        'Customer Service': ['Answer client calls, emails and walk-ins', 'Process endorsements, ID cards and certificates', 'Help clients with billing and payments', 'Log every service request in the AMS']
+        'Customer Service': ['Answer client calls, emails and walk-ins', 'Process endorsements, ID cards and certificates', 'Help clients with billing and payments', 'Log every service request in the AMS'],
+        IT: ['Review and work IT tickets', 'Set up and remove Binder Book / AMS logins and email accounts', 'Keep computers, phones and printers working and updated', 'Back up data and protect client information (passwords, MFA, phishing)']
     };
     // Department setup lives in hr_store as cfg:departments → { list: [{ name, duties: [{ id, text }] }] }.
     function deptCfg() {
         var c = data.cfg && data.cfg.departments;
-        if (c && Array.isArray(c.list)) return c;
+        if (c && Array.isArray(c.list)) {
+            // Departments added later (e.g. IT) appear even if the setup was saved before they existed.
+            DEPTS.forEach(function (n) { if (!c.list.some(function (d) { return d.name === n; })) c.list.push({ name: n, duties: DEFAULT_DUTIES[n].map(function (t, i) { return { id: n.slice(0, 3) + i, text: t }; }) }); });
+            return c;
+        }
         return { id: 'departments', list: DEPTS.map(function (n) { return { name: n, duties: DEFAULT_DUTIES[n].map(function (t, i) { return { id: n.slice(0, 3) + i, text: t }; }) }; }) };
     }
     function deptNames() { return deptCfg().list.map(function (d) { return d.name; }); }
