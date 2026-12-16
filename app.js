@@ -7727,6 +7727,19 @@ function _myCommMonths(agent) {
         const m = k.slice(i + 1), sm = led[k] && led[k].summary;
         if (!out[m]) out[m] = { total: sm ? Number(sm.netToAgent) || 0 : 0, count: 0, net: true };
     });
+    // Flat-fee agent: months on the flat rule show the flat statement total.
+    if (SPECIAL_COMMISSION_RULES[agent]) {
+        CS_MONTH_NAMES.forEach(mn => {
+            const years = new Set(Object.keys(out).map(_csYearOf).filter(Boolean)); years.add(new Date().getFullYear());
+            years.forEach(y => {
+                const label = mn + ' ' + y;
+                if (!_specialRuleApplies(agent, label)) return;
+                const r = _specialCommissionRows(agent, label);
+                if (r.total) out[label] = { total: r.total, count: r.rows.filter(x => !x.monthly).reduce((t, x) => t + x.count, 0) };
+                else delete out[label];
+            });
+        });
+    }
     return out;
 }
 
@@ -8091,6 +8104,7 @@ const SPECIAL_COMMISSION_RULES = {
     // AMS Renewals page (a note on the policy: "Renewed effective…", "Requote").
     'Amanda Montano': {
         label: "Amanda's Commission Rule",
+        from: '2026-11',   // flat fees apply from this month; earlier months stay carrier-statement based
         policyItems: [
             { label: 'New Business', rate: 15, match: pt => /^new/i.test((pt || '').trim()) },
             { label: 'Rewrites',     rate: 10, match: pt => /^rewrite/i.test((pt || '').trim()) || (pt || '').trim().toLowerCase() === 'renew a-b' }
@@ -8110,7 +8124,7 @@ const SPECIAL_COMMISSION_RULES = {
 
 // Fixed monthly charges taken off an agent's statement.
 const SPECIAL_MONTHLY_CHARGES = {
-    'Jorge Castro': [{ label: 'Licensing fee paid to Amanda Montano', amount: 500 }]
+    'Jorge Castro': [{ label: 'Licensing fee paid to Amanda Montano', amount: 500, from: '2026-11' }]
 };
 
 function _tsMonthLabelET(ts) {
@@ -8178,26 +8192,33 @@ function _specialCommissionRows(agent, monthLabel) {
     return { rows, total };
 }
 
-function renderSpecialCommissionPanel(agent) {
-    const panel = document.getElementById('specialCommissionPanel');
-    if (!panel) return;
+// "November 2026" -> "2026-11" (empty when the label is not a month).
+function _monthLabelKey(label) {
+    const p = String(label || '').split(' '), i = CS_MONTH_NAMES.indexOf(p[0]);
+    return i < 0 || !p[1] ? '' : p[1] + '-' + String(i + 1).padStart(2, '0');
+}
+// Is this agent paid on the flat-fee rule in this month?
+function _specialRuleApplies(agent, monthLabel) {
+    const rule = SPECIAL_COMMISSION_RULES[agent], k = _monthLabelKey(monthLabel);
+    return !!rule && !!k && (!rule.from || k >= rule.from);
+}
+// Fixed monthly charges that apply to this agent in this month.
+function _monthlyChargesFor(agent, monthLabel) {
+    const k = _monthLabelKey(monthLabel);
+    return (SPECIAL_MONTHLY_CHARGES[agent] || []).filter(c => k && (!c.from || k >= c.from));
+}
+function _monthlyChargesHtml(agent, monthLabel) {
+    const charges = _monthlyChargesFor(agent, monthLabel);
+    if (!charges.length) return '';
+    const money = v => `$${(v || 0).toFixed(2)}`;
+    return `<div style="margin-top:16px;background:#fef2f2;border:1.5px solid #fca5a5;border-radius:14px;padding:14px 18px;">
+        <div style="font-size:14px;font-weight:800;color:#991b1b;margin-bottom:6px;">Monthly charges deducted from this statement — ${monthLabel}</div>
+        ${charges.map(c => `<div style="display:flex;justify-content:space-between;font-size:13px;color:#7f1d1d;"><span>${c.label}</span><b style="font-family:monospace;">(${money(c.amount)})</b></div>`).join('')}
+    </div>`;
+}
+// The flat-fee statement box for one agent and month.
+function _specialCommissionHtml(agent, monthLabel) {
     const rule = SPECIAL_COMMISSION_RULES[agent];
-    const charges = SPECIAL_MONTHLY_CHARGES[agent];
-    if (!rule && charges) {
-        // Percentage-based agent with a fixed monthly charge: show it above the statement.
-        const money = v => `$${(v || 0).toFixed(2)}`;
-        panel.innerHTML = `<div style="background:#fef2f2;border:1.5px solid #fca5a5;border-radius:14px;padding:14px 18px;">
-            <div style="font-size:14px;font-weight:800;color:#991b1b;margin-bottom:6px;">Monthly charges deducted from this statement — ${_selectedCommMonthLabel()}</div>
-            ${charges.map(c => `<div style="display:flex;justify-content:space-between;font-size:13px;color:#7f1d1d;"><span>${c.label}</span><b style="font-family:monospace;">(${money(c.amount)})</b></div>`).join('')}
-        </div>`;
-        panel.style.display = 'block';
-        return;
-    }
-    if (!rule) { panel.style.display = 'none'; panel.innerHTML = ''; return; }
-
-    // Follows the selected Month filter (defaults to the current month).
-    const monthLabel = _selectedCommMonthLabel();
-
     const { rows, total } = _specialCommissionRows(agent, monthLabel);
 
     const $ = v => `$${(v || 0).toFixed(2)}`;
@@ -8209,7 +8230,7 @@ function renderSpecialCommissionPanel(agent) {
             <td style="padding:10px 14px;text-align:right;font-weight:700;font-family:monospace;color:#166534;">${$(r.amount)}</td>
         </tr>`).join('');
 
-    panel.innerHTML = `
+    return `
         <div style="background:linear-gradient(135deg,#eef2ff,#e0e7ff);border:1.5px solid #a5b4fc;border-radius:14px;padding:18px 20px;box-shadow:0 1px 3px rgba(0,0,0,.06);">
             <div style="display:flex;align-items:center;gap:10px;margin-bottom:6px;flex-wrap:wrap;">
                 <span style="font-size:16px;font-weight:800;color:#3730a3;">⭐ ${rule.label}</span>
@@ -8236,6 +8257,24 @@ function renderSpecialCommissionPanel(agent) {
                 </table>
             </div>
         </div>`;
+}
+
+function renderSpecialCommissionPanel(agent) {
+    const panel = document.getElementById('specialCommissionPanel');
+    if (!panel) return;
+    const rule = SPECIAL_COMMISSION_RULES[agent];
+    if (!rule && _monthlyChargesFor(agent, _selectedCommMonthLabel()).length) {
+        // Percentage-based agent with a fixed monthly charge: show it above the statement.
+        panel.innerHTML = _monthlyChargesHtml(agent, _selectedCommMonthLabel());
+        panel.style.display = 'block';
+        return;
+    }
+    if (!rule) { panel.style.display = 'none'; panel.innerHTML = ''; return; }
+
+    // Follows the selected Month filter (defaults to the current month).
+    const monthLabel = _selectedCommMonthLabel();
+
+    panel.innerHTML = _specialCommissionHtml(agent, monthLabel);
     panel.style.display = 'block';
     if (window.refreshIcons) refreshIcons();
 }
@@ -9451,7 +9490,13 @@ function csRenderAgentView() {
 
     const monthBtns = CS_MONTH_NAMES.map(mn => {
         const label = mn + ' ' + csViewYear;
-        const d = info.months[label];
+        let d = info.months[label];
+        if (csViewAgent !== '__ALL__' && _specialRuleApplies(csViewAgent, label)) {
+            // Flat-fee agent: the card shows the flat statement, not carrier statements.
+            const r = _specialCommissionRows(csViewAgent, label);
+            const n = r.rows.filter(x => !x.monthly).reduce((t, x) => t + x.count, 0);
+            d = r.total ? { total: r.total, count: n } : undefined;
+        }
         const on = label === csViewMonth;
         const ai = `<div style="margin-top:6px;"><button onclick="event.stopPropagation();openCommissionUploadModal('${label}')" title="Calculate commissions from a statement for ${label}"
             style="padding:3px 9px;border-radius:999px;border:1px solid ${on ? 'rgba(255,255,255,.5)' : '#fed7aa'};background:${on ? 'rgba(255,255,255,.15)' : '#fff7ed'};color:${on ? '#fff' : '#c2410c'};font-size:11px;font-weight:700;cursor:pointer;">✨ AI</button></div>`;
@@ -9814,6 +9859,20 @@ function _csSummaryDashHtml(month) {
 }
 
 function csRenderAgentDash(month, boxId) {
+    const box = document.getElementById(boxId || 'csAgentDash');
+    if (!box) return;
+    if (month && csViewAgent && csViewAgent !== '__ALL__' && _specialRuleApplies(csViewAgent, month)) {
+        // Flat-fee agent: show the flat statement (counts x fees + monthly items).
+        box.innerHTML = `<div style="margin-top:16px;">${_specialCommissionHtml(csViewAgent, month)}</div>` + _csLedgerPanelsHtml(month);
+        if (window.refreshIcons) refreshIcons();
+        return;
+    }
+    _csRenderAgentDashBase(month, boxId);
+    // Fixed monthly charges (e.g. the licensing fee paid to Amanda) show on the payer's dashboard.
+    if (month && csViewAgent && csViewAgent !== '__ALL__') box.insertAdjacentHTML('beforeend', _monthlyChargesHtml(csViewAgent, month));
+}
+
+function _csRenderAgentDashBase(month, boxId) {
     const box = document.getElementById(boxId || 'csAgentDash');
     if (!box) return;
     if (!month) { box.innerHTML = ''; return; }
