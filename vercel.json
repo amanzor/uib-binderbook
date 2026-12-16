@@ -59,5 +59,11 @@
         }
       ]
     }
+  ],
+  "rewrites": [
+    {
+      "source": "/hr/:slug",
+      "destination": "/agent.html"
+    }
   ]
 }
