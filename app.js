@@ -8661,6 +8661,21 @@ function csSendPdfsToAi(pdfs) {
 // month tile). Every transaction is credited to that agent — no BinderBook
 // agent matching — and it is completely separate from the agency statement
 // AI processor in the Documents section.
+// Stronger model for reading statement PDFs (accuracy matters more than cost here).
+const AGENT_AI_MODEL = 'claude-sonnet-5-5';
+// Carrier named in a file name, e.g. "National Nov.pdf" → National General.
+const _AGENT_AI_CARRIERS = [
+    [/national\s*gen|natgen|\bnational\b/i, 'National General'], [/bristol/i, 'Bristol West'], [/geico/i, 'GEICO'],
+    [/progressive/i, 'Progressive'], [/kemper|infinity/i, 'Kemper'], [/ocean\s*harbor|\bocean\b/i, 'Ocean Harbor'],
+    [/united/i, 'United'], [/amwins/i, 'AmWins'], [/citizens/i, 'Citizens'], [/safeco/i, 'Safeco'], [/travelers/i, 'Travelers'],
+    [/direct\s*general/i, 'Direct General'], [/first\s*acceptance/i, 'First Acceptance'], [/assurance\s*america/i, 'Assurance America']
+];
+function _agentAiCarrierFromName(name) {
+    const n = String(name || '').replace(/\.pdf$/i, '');
+    if (/mvr/i.test(n) && /national/i.test(n)) return 'National General';
+    for (const [re, c] of _AGENT_AI_CARRIERS) if (re.test(n)) return c;
+    return '';
+}
 let _agentAi = { agent: null, month: null, pdfs: [], statements: [], busy: false, uploaded: false };
 
 function openAgentAiModal(agent, month, files) {
@@ -8695,6 +8710,28 @@ function _agentAiAddFiles(fileList) {
         };
         reader.readAsDataURL(file);
     });
+}
+
+// Pull the PDFs already stored for this agent + month (Documents) into the processor.
+async function agentAiAddFromDocs() {
+    const [mn, yr] = String(_agentAi.month || '').split(' ');
+    const key = 'AgentStmt_' + (_agentAi.agent || '') + '_' + yr + '_' + mn;
+    const btn = document.getElementById('agentAiDocsBtn'); if (btn) { btn.disabled = true; btn.textContent = '📂 Loading…'; }
+    try {
+        const files = (await binderCloudList(key)).filter(f => /\.pdf$/i.test(f.file_name || ''));
+        if (!files.length) { alert('No PDFs are stored in Documents for ' + _agentAi.agent + ' — ' + _agentAi.month + '.'); return; }
+        let added = 0;
+        for (const f of files) {
+            if (_agentAi.pdfs.some(p => p.name === f.file_name)) continue;
+            const r = await fetch(_binderStorageUrl(f.storage_path), { headers: { 'apikey': SUPABASE_ANON_KEY, 'Authorization': 'Bearer ' + SUPABASE_ANON_KEY } });
+            if (!r.ok) continue;
+            const buf = new Uint8Array(await r.arrayBuffer()); let bin = '';
+            for (let i = 0; i < buf.length; i += 0x8000) bin += String.fromCharCode.apply(null, buf.subarray(i, i + 0x8000));
+            _agentAi.pdfs.push({ name: f.file_name, base64: btoa(bin) }); added++;
+        }
+        agentAiRenderFiles();
+        if (!added) alert('Those PDFs are already in the list.');
+    } finally { if (btn) { btn.disabled = false; btn.textContent = '📂 Add from Documents'; } }
 }
 
 function agentAiPickPdfs(input) {
@@ -8789,14 +8826,37 @@ async function agentAiProcess() {
     const res = document.getElementById('agentAiResults');
     if (res) res.innerHTML = `<p style="font-size:13px;color:var(--gray-500);">✨ Reading ${_agentAi.pdfs.length} statement PDF${_agentAi.pdfs.length > 1 ? 's' : ''} for ${_claudeEsc(_agentAi.agent)}…</p>`;
     try {
-        const content = _agentAi.pdfs.map(pdf => ({
-            type: 'document',
-            source: { type: 'base64', media_type: 'application/pdf', data: pdf.base64 }
-        }));
-        content.push({ type: 'text', text: `Process these commission statements for ${_agentAi.agent} (${_agentAi.month}). Extract every transaction per carrier.` });
-        const reply = await claudeCallAPI(agentAiBuildSystemPrompt(), [{ role: 'user', content }], 16000);
-        const text = reply.text || '';
-        const statements = claudeAdminParseAllStatements(text);
+        // One request per PDF: no more cut-off answers on a big month, and each
+        // statement is read on its own so carriers can't bleed into each other.
+        const pdfs = _agentAi.pdfs.slice();
+        let doneN = 0, anyCut = false;
+        const texts = new Array(pdfs.length);
+        const one = async (pdf, i) => {
+            const hint = _agentAiCarrierFromName(pdf.name);
+            const content = [{ type: 'document', source: { type: 'base64', media_type: 'application/pdf', data: pdf.base64 } },
+                { type: 'text', text: `File name: "${pdf.name}".` + (hint ? ` This file is the ${hint} statement — use "${hint}" as the carrier name.` : '') +
+                    ` Process this commission statement for ${_agentAi.agent} (${_agentAi.month}). Extract every transaction.` }];
+            const reply = await claudeCallAPI(agentAiBuildSystemPrompt(), [{ role: 'user', content }], 32000, AGENT_AI_MODEL);
+            if (reply.stopReason === 'max_tokens') anyCut = true;
+            texts[i] = { text: reply.text || '', hint, cut: reply.stopReason === 'max_tokens', name: pdf.name };
+            doneN++;
+            if (res) res.innerHTML = `<p style="font-size:13px;color:var(--gray-500);">✨ Read ${doneN} of ${pdfs.length} statement PDFs for ${_claudeEsc(_agentAi.agent)}…</p>`;
+        };
+        // Three at a time keeps it fast without hitting rate limits.
+        let next = 0; const failures = [];
+        await Promise.all([0, 1, 2].map(async () => { while (next < pdfs.length) { const i = next++; try { await one(pdfs[i], i); } catch (e) { failures.push(pdfs[i].name + ': ' + e.message); } } }));
+        const statements = [];
+        texts.forEach(t => {
+            if (!t) return;
+            claudeAdminParseAllStatements(t.text).forEach(st => {
+                if (t.hint) st.carrier = t.hint;          // the file name wins over a program name printed inside
+                st._sourceFile = t.name; if (t.cut) st._truncated = true;
+                statements.push(st);
+            });
+        });
+        const text = texts.filter(Boolean).map(t => t.text).join('\n\n');
+        const reply = { stopReason: anyCut ? 'max_tokens' : 'end_turn' };
+        if (failures.length) setTimeout(() => alert('Some PDFs could not be read:\n' + failures.join('\n')), 50);
         // The statement-summary block (expenses, cash owed, net, disbursements)
         // has no transactions, so the statement parser above skips it.
         _agentAi.summaryBlock = null;
@@ -8818,7 +8878,7 @@ async function agentAiProcess() {
             };
         });
         _agentAi.statements = statements;
-        agentAiRenderResults(text, reply.stopReason === 'max_tokens');
+        agentAiRenderResults(text, false);   // each statement carries its own cut-off flag
     } catch (err) {
         if (res) res.innerHTML = `<p style="color:#dc2626;font-size:13px;">❌ ${_claudeEsc(err.message)}</p>`;
     } finally {
@@ -12521,9 +12581,9 @@ function _claudeParseSSE(raw) {
     return { text, stopReason, raw: null };
 }
 
-async function claudeCallAPI(systemPrompt, messages, maxTokens = 8192) {
+async function claudeCallAPI(systemPrompt, messages, maxTokens = 8192, model) {
     const payload = {
-        model: CLAUDE_MODEL,
+        model: model || CLAUDE_MODEL,
         max_tokens: maxTokens,
         // Streamed so bytes keep flowing: a buffered call on long PDFs hit
         // Supabase's 150-second idle timeout (IDLE_TIMEOUT).
