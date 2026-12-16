@@ -546,8 +546,8 @@
     }
     // ── Pay: Salary / Hourly / none toggle + commission rules ──
     var CR_LINES = ['All lines', 'Personal Auto', 'Homeowners', 'Renters / Condo', 'Flood', 'Commercial Auto', 'General Liability', 'Workers Comp', 'Commercial Property', 'Health', 'Life', 'Other'];
-    var CR_TX = ['New business', 'Renewal', 'Rewrite', 'Endorsement', 'All'];
-    var CR_TYPES = ['% of agency commission', '% of premium', 'Flat $ per policy'];
+    var CR_TX = ['New business', 'Renewal', 'Requote', 'Rewrite', 'Underwriting', 'Endorsement', 'Licensing fee', 'All'];
+    var CR_TYPES = ['% of agency commission', '% of premium', 'Flat $ per policy', 'Flat $ per month'];
     function payBaseOf(e) {
         if (e.payBase) return e.payBase;
         var t = String(e.payType || ''); return /hourly/i.test(t) ? 'Hourly' : /salary/i.test(t) ? 'Salary' : t ? 'None' : 'Salary';
@@ -567,7 +567,7 @@
             (comm ? '<span id="crMarker"></span><h4 class="sec">Commission rules</h4><p class="note" style="margin:0 0 6px;">One row per rule, e.g. Personal Auto · New business · 50% of agency commission. The most specific rule wins.</p>' +
                 (rules.length ? '<div style="overflow:auto;"><table><thead><tr><th>Line of business</th><th>Transaction</th><th>Paid as</th><th style="width:110px;">Amount</th><th>Note</th><th></th></tr></thead><tbody>' + rules.map(function (r, i) {
                     return '<tr class="cr-row">' + '<td>' + sel('line', r.line, CR_LINES) + '</td><td>' + sel('tx', r.tx, CR_TX) + '</td><td>' + sel('type', r.type, CR_TYPES) + '</td>' +
-                        '<td><input class="in" data-cr="value" type="number" step="any" value="' + esc(r.value == null ? '' : r.value) + '" placeholder="' + (r.type === 'Flat $ per policy' ? '$' : '%') + '"></td>' +
+                        '<td><input class="in" data-cr="value" type="number" step="any" value="' + esc(r.value == null ? '' : r.value) + '" placeholder="' + (/^Flat/.test(r.type || '') ? '$' : '%') + '"></td>' +
                         '<td><input class="in" data-cr="note" value="' + esc(r.note || '') + '" placeholder="optional"></td><td><button type="button" class="btn sm" onclick="HR.crRm(' + i + ')">✕</button></td></tr>'; }).join('') + '</tbody></table></div>' : '<p class="note">No rules yet.</p>') +
                 '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px;"><button type="button" class="btn sm teal" onclick="HR.crAdd()">＋ Add rule</button>' +
                 (rules.length ? '<button type="button" class="btn sm" onclick="HR.crCopy()" title="Give every other active employee these same rules">📋 Copy these rules to other employees…</button>' : '') + '</div>' : '');
@@ -905,7 +905,7 @@
             put('cfg', { id: 'knowledge', text: t }).then(function () { audit('Updated HR knowledge', t.length + ' characters'); $('kbMsg').textContent = 'Saved ✓ — Max will use this from now on.'; })
                 .catch(function (e) { $('kbMsg').textContent = e.message; });
         },
-        _internal: function () { return { data: data, put: put, saveDoc: saveDoc, readAsDataUrl: readAsDataUrl, full: full, emps: emps, render: render, audit: audit, A: A, me: function () { return me; }, myName: myName, DOC_CATS: DOC_CATS, ONBOARD: ONBOARD, esc: esc, MAX_FILE: MAX_FILE, PTO_TYPES: PTO_TYPES, REVIEW_TYPES: REVIEW_TYPES, ptoUsed: ptoUsed, expirations: expirations, daysUntil: daysUntil, uid: uid }; }
+        _internal: function () { return { data: data, put: put, saveDoc: saveDoc, readAsDataUrl: readAsDataUrl, full: full, emps: emps, render: render, audit: audit, A: A, me: function () { return me; }, myName: myName, DOC_CATS: DOC_CATS, ONBOARD: ONBOARD, esc: esc, MAX_FILE: MAX_FILE, PTO_TYPES: PTO_TYPES, REVIEW_TYPES: REVIEW_TYPES, CR_LINES: CR_LINES, CR_TX: CR_TX, CR_TYPES: CR_TYPES, ptoUsed: ptoUsed, expirations: expirations, daysUntil: daysUntil, uid: uid }; }
     };
 
     function gate(html) { $('app').innerHTML = '<div class="gate">' + html + '</div>'; }
@@ -1030,8 +1030,10 @@
             ' "onboarding": [<keys completed: i9, w4, deposit, handbook, nda, license, appoint, eo, background, offer, emergency, accounts, email, training>],\n' +
             ' "documents": [{"file": "<attached file name>", "category": "<' + I().DOC_CATS.join(' | ') + '>"}],\n' +
             ' "timeOff": [{"type": "<' + I().PTO_TYPES.join(' | ') + '>", "start": "YYYY-MM-DD", "end": "YYYY-MM-DD", "status": "pending|approved|denied", "reason": ""}],\n' +
-            ' "notes": [{"type": "<' + I().REVIEW_TYPES.join(' | ') + '>", "date": "YYYY-MM-DD", "rating": 1-5 or null, "summary": "", "goals": ""}],\n' +
+            ' "commissionRules": [{"line": "<' + I().CR_LINES.join(' | ') + '>", "tx": "<' + I().CR_TX.join(' | ') + '>", "type": "<' + I().CR_TYPES.join(' | ') + '>", "value": <number>, "note": ""}],\n' +
+ ' "notes": [{"type": "<' + I().REVIEW_TYPES.join(' | ') + '>", "date": "YYYY-MM-DD", "rating": 1-5 or null, "summary": "", "goals": ""}],\n' +
             ' "letter": {"title": "<short title>", "body": "<the full letter, plain text>"}}\n' +
+            'Use "commissionRules" when the admin tells you how an employee is paid commission: one entry per rule, flat dollar rules use type "Flat $ per policy" (or "Flat $ per month" for a monthly fee), a charge taken out of someone\'s statement is a negative value. ' +
             'Dates YYYY-MM-DD. Copy numbers exactly as printed; leave out anything you cannot read clearly — never guess. If the admin picked an employee, use that id. ' +
             'Use "letter" when you draft a document so the admin can save it to the employee\'s file. For plain questions and advice, answer normally with no JSON.';
         return [{ type: 'text', text: stable, cache_control: { type: 'ephemeral' } }, { type: 'text', text: live }];
@@ -1114,6 +1116,11 @@
         (obj.notes || []).forEach(function (n, i) {
             rows += '<tr><td><input type="checkbox" checked data-n="' + i + '"></td><td>' + esc(n.type || 'Note') + '</td><td></td><td>' + (n.rating ? '★'.repeat(+n.rating) + ' ' : '') + esc(String(n.summary || '').slice(0, 160)) + '</td></tr>';
         });
+        (obj.commissionRules || []).forEach(function (r, i) {
+            if (r.value == null || r.value === '' || isNaN(+r.value)) return;
+            var flat = /^Flat/.test(r.type || '');
+            rows += '<tr><td><input type="checkbox" checked data-c="' + i + '"></td><td>Commission rule</td><td></td><td><b>' + esc(r.tx || 'All') + '</b> · ' + esc(r.line || 'All lines') + ' · ' + (flat ? '$' + (+r.value) : (+r.value) + '%') + ' ' + esc(r.type || '') + (r.note ? '<br><span class="note">' + esc(r.note) + '</span>' : '') + '</td></tr>';
+        });
         if (obj.letter && obj.letter.body) {
             var L = say('ai', '<b>📄 ' + esc(obj.letter.title || 'Draft') + '</b><div style="white-space:pre-wrap;background:#f8fafc;border:1px solid #e2e8f0;border-radius:8px;padding:10px;margin-top:6px;max-height:320px;overflow:auto;font-family:Georgia,serif;font-size:13px;">' + esc(obj.letter.body) + '</div>' +
                 '<div style="margin-top:6px;display:flex;gap:6px;"><button class="btn sm" onclick="MX.copyLetter(this)">Copy</button><button class="btn sm" onclick="MX.downloadLetter(this)">Download (Word)</button></div>');
@@ -1139,6 +1146,14 @@
             if (!on('data-l', i)) return;
             var same = emp.licenses.filter(function (x) { return x.number && l.number && x.number === l.number; })[0];
             if (same) Object.assign(same, l); else emp.licenses.push(l);
+        });
+        (o.commissionRules || []).forEach(function (r, i) {
+            if (!on('data-c', i) || r.value == null || r.value === '' || isNaN(+r.value)) return;
+            var rule = { line: I().CR_LINES.indexOf(r.line) >= 0 ? r.line : 'All lines', tx: I().CR_TX.indexOf(r.tx) >= 0 ? r.tx : 'All', type: I().CR_TYPES.indexOf(r.type) >= 0 ? r.type : 'Flat $ per policy', value: +r.value, note: r.note || '' };
+            emp.commissionRules = (emp.commissionRules || []).filter(function (x) { return !(x.line === rule.line && x.tx === rule.tx && x.type === rule.type); });
+            emp.commissionRules.push(rule); emp.payCommission = true;
+            var base = /hourly/i.test(emp.payType || '') ? 'Hourly' : /salary/i.test(emp.payType || '') ? 'Salary' : 'None';
+            emp.payBase = emp.payBase || base; emp.payType = emp.payBase === 'None' ? 'Commission only' : emp.payBase + ' + commission';
         });
         emp.onboarding = emp.onboarding || {};
         (o.onboarding || []).forEach(function (k) { if (on('data-o', k) && !emp.onboarding[k]) emp.onboarding[k] = new Date().toISOString().slice(0, 10); });
