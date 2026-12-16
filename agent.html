@@ -169,8 +169,13 @@
                 '<h4 class="sec">Emergency contact</h4><div class="fg">' + fld('emName', 'Name', e.emName) + fld('emRel', 'Relationship', e.emRel) + fld('emPhone', 'Phone', e.emPhone, 'tel') + '</div>' +
                 '<p class="note" style="margin-top:12px;">Your name and work email can only be changed by an admin.</p>';
         } else if (tab === 'job') {
-            b = '<div class="lock">🔒 Job and pay details are managed by HR. Ask an admin if something looks wrong.</div><div class="fg">' +
-                fld('x1', 'Job title', e.jobTitle, '', null, '', true) + fld('x2', 'Department', e.department, '', null, '', true) + fld('x3', 'Office', e.location, '', null, '', true) +
+            var deps = (e.departments && e.departments.length) ? e.departments : (e.department ? [e.department] : []);
+            var byDep = {}; (e.dutyList || []).forEach(function (d) { (byDep[d.dept] = byDep[d.dept] || []).push(d.text); });
+            b = '<div class="lock">🔒 Job and pay details are managed by HR. Ask an admin if something looks wrong.</div>' +
+                '<h4 class="sec" style="margin-top:4px;">My departments</h4><div style="display:flex;gap:6px;flex-wrap:wrap;margin:6px 0;">' + (deps.length ? deps.map(function (d) { return '<span class="pill b">' + esc(d) + '</span>'; }).join('') : '<span class="note">Not assigned yet.</span>') + '</div>' +
+                '<h4 class="sec">My duties</h4>' + (Object.keys(byDep).length ? Object.keys(byDep).map(function (k) { return '<div style="margin:6px 0 2px;font-size:12px;font-weight:700;color:var(--slate);">' + esc(k === 'Personal' ? 'Just for me' : k) + '</div>' + byDep[k].map(function (t) { return '<div class="chk" style="padding:5px 0;"><span>•</span><span class="sp">' + esc(t) + '</span></div>'; }).join(''); }).join('') : '<p class="note">No duties listed yet.</p>') +
+                '<h4 class="sec">Job</h4><div class="fg">' +
+                fld('x1', 'Job title', e.jobTitle, '', null, '', true) + fld('x3', 'Office', e.location, '', null, '', true) +
                 fld('x4', 'Reports to', e.manager, '', null, '', true) + fld('x5', 'Status', e.status, '', null, '', true) + fld('x6', 'Employment type', e.employmentType, '', null, '', true) +
                 fld('x7', 'Hire date', dfmt(e.hireDate), '', null, '', true) + fld('x8', 'Pay type', e.payType, '', null, '', true) + fld('x9', 'Commission split (%)', e.commissionSplit, '', null, '', true) +
                 fld('x10', 'Paid', e.payFrequency, '', null, '', true) + fld('x11', 'PTO days / year', e.ptoDays, '', null, '', true) + fld('x12', 'Sick days / year', e.sickDays, '', null, '', true) + '</div>';
