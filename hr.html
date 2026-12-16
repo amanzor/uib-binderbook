@@ -385,7 +385,7 @@
         return '<div class="card"><div class="toolbar"><input id="eq" placeholder="Search name, title, email, phone…" value="' + esc(q) + '" oninput="HR.render()">' +
             '<select id="es" onchange="HR.render()">' + [['current', 'Current employees'], ['Active', 'Active'], ['On leave', 'On leave'], ['Candidate', 'Candidates'], ['Terminated', 'Former employees'], ['all', 'Everyone']].map(function (o) { return '<option value="' + o[0] + '"' + (st === o[0] ? ' selected' : '') + '>' + o[1] + '</option>'; }).join('') + '</select>' +
             '<select id="ed" onchange="HR.render()"><option value="">All departments</option>' + deptNames().map(function (d) { return '<option' + (dp === d ? ' selected' : '') + '>' + d + '</option>'; }).join('') + '</select>' +
-            '<button class="btn teal" onclick="HR.editEmp()">＋ Add Employee</button><button class="btn" onclick="HR.importAgents()">Import agents</button></div>' +
+            '<button class="btn teal" onclick="HR.editEmp()">＋ Add Employee</button><button class="btn" onclick="HR.importAgents()">Import agents</button><button class="btn" onclick="HR.goalAll()" title="Add one long-term goal to every active employee">🎯 Goal for everyone</button></div>' +
             (list.length ? '<table><thead><tr><th>Employee</th><th class="hide-sm">Title / Departments</th><th class="hide-sm">Location</th><th class="hide-sm">Hired</th><th>Status</th><th class="hide-sm">Onboarding</th></tr></thead><tbody>' +
             list.map(function (e) {
                 var pct = onboardPct(e, ONBOARD, 'onboarding');
@@ -572,7 +572,9 @@
                 '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px;"><button type="button" class="btn sm teal" onclick="HR.crAdd()">＋ Add rule</button>' +
                 (rules.length ? '<button type="button" class="btn sm" onclick="HR.crCopy()" title="Give every other active employee these same rules">📋 Copy these rules to other employees…</button>' : '') + '</div>' : '');
     }
-    var EMP_TABS = [['profile', 'Personal'], ['job', 'Job & Pay'], ['lic', 'Licensing'], ['onb', 'Onboarding'], ['off', 'Offboarding'], ['hist', 'History'], ['docs', '📄 Documents']];
+    var GOAL_CATS = ['Career', 'Production / sales', 'Licensing & education', 'Leadership', 'Customer service', 'Personal growth', 'Other'];
+    var GOAL_STATUS = ['Not started', 'In progress', 'On hold', 'Achieved'];
+    var EMP_TABS = [['profile', 'Personal'], ['job', 'Job & Pay'], ['lic', 'Licensing'], ['onb', 'Onboarding'], ['off', 'Offboarding'], ['goals', '🎯 Long-term goals'], ['hist', 'History'], ['docs', '📄 Documents']];
     function editEmp(id, t) {
         editing = id ? JSON.parse(JSON.stringify(data.emp[id])) : { id: uid(), status: 'Active', hireDate: today(), licenses: [], onboarding: {}, offboarding: {}, ptoDays: 10, sickDays: 5, ceHoursReq: 24 };
         empTab = t || 'profile'; drawEmp(); $('m1').classList.add('open');
@@ -587,6 +589,9 @@
             editing.payType = b === 'None' ? 'Commission only' : b + (c ? ' + commission' : '');
             editing.payRate = b === 'Salary' ? editing.salary : b === 'Hourly' ? editing.hourlyRate : '';
         }
+        if ($('goalMarker') || document.querySelector('#m1b .goal-row')) editing.goals = [].slice.call(document.querySelectorAll('#m1b .goal-row')).map(function (row, i) {
+            var g = Object.assign({}, (editing.goals || [])[i] || {}); row.querySelectorAll('[data-g]').forEach(function (el) { g[el.getAttribute('data-g')] = el.value.trim(); });
+            g.progress = +g.progress || 0; if (!g.id) g.id = uid(); return g; });
         if (document.querySelector('#m1b [data-dept]')) editing.departments = [].slice.call(document.querySelectorAll('#m1b [data-dept]:checked')).map(function (x) { return x.getAttribute('data-dept'); });
         if ('extraDutiesText' in editing) { editing.extraDuties = String(editing.extraDutiesText || '').split('\n').map(function (t) { return t.trim(); }).filter(Boolean); delete editing.extraDutiesText; }
         document.querySelectorAll('#m1b .lic-row').forEach(function (row, i) {
@@ -638,6 +643,24 @@
             b = '<p class="note">Tick each step as it\'s done — the date is saved automatically.</p>' + arr.map(function (i) {
                 return '<label class="chk" style="margin:0;font-weight:500;"><input type="checkbox" data-chk="' + key + '.' + i[0] + '"' + (m[i[0]] ? ' checked' : '') + '><span class="sp">' + esc(i[1]) + '</span><small>' + (m[i[0]] ? 'done ' + dfmt(m[i[0]]) : '') + '</small></label>';
             }).join('');
+        } else if (empTab === 'goals') {
+            var gs = e.goals || [];
+            var gsel = function (v) { return '<select class="in" data-g="status">' + GOAL_STATUS.map(function (o) { return '<option' + (o === (v || 'Not started') ? ' selected' : '') + '>' + o + '</option>'; }).join('') + '</select>'; };
+            b = '<span id="goalMarker"></span><p class="note">Long-term goals for ' + esc(full(e) || 'this person') + ' — career, production, licensing or personal growth. Track progress over months or years.</p>' +
+                (gs.length ? gs.map(function (g, i) {
+                    var pct = Math.max(0, Math.min(100, +g.progress || 0));
+                    return '<div class="goal-row" style="border:1px solid var(--line);border-radius:12px;padding:12px;margin-bottom:10px;">' +
+                        '<div style="display:flex;gap:8px;align-items:center;"><input class="in" data-g="title" style="flex:1;font-weight:700;" value="' + esc(g.title || '') + '" placeholder="Goal, e.g. Get the 2-20 license">' +
+                        '<button type="button" class="btn sm" title="Remove" onclick="HR.goalRm(' + i + ')">✕</button></div>' +
+                        '<div class="fg" style="margin-top:8px;"><div><label>Category</label><select class="in" data-g="category">' + GOAL_CATS.map(function (o) { return '<option' + (o === g.category ? ' selected' : '') + '>' + o + '</option>'; }).join('') + '</select></div>' +
+                        '<div><label>Target date</label><input class="in" type="date" data-g="target" value="' + esc(g.target || '') + '"></div>' +
+                        '<div><label>Status</label>' + gsel(g.status) + '</div>' +
+                        '<div><label>Progress: <b>' + pct + '%</b></label><input type="range" min="0" max="100" step="5" data-g="progress" value="' + pct + '" style="width:100%;" oninput="this.previousElementSibling.querySelector(\'b\').textContent=this.value+\'%\'"></div>' +
+                        '<div class="w3" style="grid-column:1/-1;"><label>How we\'ll get there / notes</label><textarea class="in" data-g="notes" style="min-height:56px;">' + esc(g.notes || '') + '</textarea></div></div>' +
+                        '<div style="height:6px;background:#e2e8f0;border-radius:99px;overflow:hidden;margin-top:6px;"><div style="height:100%;width:' + pct + '%;background:' + (g.status === 'Achieved' ? '#16a34a' : '#0f766e') + ';"></div></div></div>';
+                }).join('') : '<p class="note">No long-term goals yet.</p>') +
+                '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:6px;"><button type="button" class="btn sm teal" onclick="HR.goalAdd()">＋ Add goal</button>' +
+                '<button type="button" class="btn sm" onclick="HR.goalAll()" title="Add one goal to every active employee at once">👥 Add a goal for everyone…</button></div>';
         } else if (empTab === 'hist') {
             var pto = Object.keys(data.pto).map(function (k) { return data.pto[k]; }).filter(function (p) { return p.empId === e.id; });
             var rev = Object.keys(data.rev).map(function (k) { return data.rev[k]; }).filter(function (r) { return r.empId === e.id; });
@@ -790,6 +813,20 @@
             if (!confirm('Replace the commission rules of ' + others.length + ' other active employee(s) with these ' + rules.length + ' rule(s)? Their salary or hourly pay is not changed.')) return;
             Promise.all(others.map(function (x) { x.commissionRules = JSON.parse(JSON.stringify(rules)); x.payCommission = true; var b = payBaseOf(x); x.payBase = b; x.payType = b === 'None' ? 'Commission only' : b + ' + commission'; return put('emp', x); }))
                 .then(function () { audit('Copied commission rules', full(editing) + ' → ' + others.length + ' employees'); alert('Done — ' + others.length + ' employee(s) updated. Remember to Save this person too.'); })
+                .catch(function (e) { alert(e.message || e); });
+        },
+        goalAdd: function () { grab(); editing.goals = editing.goals || []; editing.goals.push({ id: uid(), title: '', category: 'Career', status: 'Not started', progress: 0, target: '', notes: '', createdAt: today() }); drawEmp(); },
+        goalRm: function (i) { grab(); if (!confirm('Remove this goal?')) return; editing.goals.splice(i, 1); drawEmp(); },
+        goalAll: function () {
+            var inModal = $('m1') && $('m1').classList.contains('open'); if (inModal) grab(); else editing = null;
+            var title = prompt('Goal to add for every active employee (e.g. Complete 24 hours of CE this year):'); if (!title || !title.trim()) return;
+            var target = prompt('Target date (YYYY-MM-DD), or leave blank:', '') || '';
+            var others = emps().filter(function (x) { return x.status !== 'Terminated'; });
+            if (!confirm('Add "' + title.trim() + '" to ' + others.length + ' active employee(s)?')) return;
+            var mk = function () { return { id: uid(), title: title.trim(), category: 'Career', status: 'Not started', progress: 0, target: target.trim(), notes: '', createdAt: today() }; };
+            if (editing) { editing.goals = editing.goals || []; editing.goals.push(mk()); }
+            Promise.all(others.filter(function (x) { return !editing || x.id !== editing.id; }).map(function (x) { x.goals = (x.goals || []).concat([mk()]); return put('emp', x); }))
+                .then(function () { audit('Added goal for everyone', title.trim()); if (editing) drawEmp(); else render(); alert('Added to ' + others.length + ' employee(s). Click Save to keep it on this person too.'); })
                 .catch(function (e) { alert(e.message || e); });
         },
         addLic: function () { grab(); editing.licenses = editing.licenses || []; editing.licenses.push({ state: 'FL' }); drawEmp(); },
