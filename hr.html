@@ -132,8 +132,8 @@
     var daysUntil = function (d) { if (!d) return null; return Math.round((new Date(d + 'T12:00:00') - new Date(today() + 'T12:00:00')) / 864e5); };
 
     var LOCATIONS = ['Hialeah Office', 'Doral Office', 'Boca Raton', 'Remote'];
-    var DEPTS = ['Sales', 'Retention', 'HR', 'Management', 'Administration', 'Underwriting', 'Customer Service', 'IT'];
-    var DEPT_ICONS = { Sales: '💼', Retention: '🔁', HR: '👥', Management: '🧭', Administration: '🗂️', Underwriting: '📋', 'Customer Service': '🎧', IT: '💻' };
+    var DEPTS = ['Sales', 'Retention', 'HR', 'Management', 'Administration', 'Underwriting', 'Customer Service', 'IT', 'Marketing'];
+    var DEPT_ICONS = { Sales: '💼', Retention: '🔁', HR: '👥', Management: '🧭', Administration: '🗂️', Underwriting: '📋', 'Customer Service': '🎧', IT: '💻', Marketing: '📣' };
     var DEFAULT_DUTIES = {
         Sales: ['Quote and write new personal and commercial policies', 'Follow up on leads and prospects', 'Enter every sale in Daily Sales Entry the same day', 'Collect down payments and signed applications'],
         Retention: ['Call clients 30–60 days before renewal', 'Re-shop policies with a big renewal increase', 'Save cancellations and non-pay notices', 'Log every renewal outcome in the AMS'],
@@ -142,7 +142,8 @@
         Administration: ['Reconcile carrier commission statements', 'Process payments and deposits', 'Keep carrier and MGA appointments current', 'Office supplies, vendors and IT tickets'],
         Underwriting: ['Review applications for missing documents', 'Order inspections and MVRs', 'Clear underwriting requests from carriers before the deadline', 'Upload proof of prior, binders and dec pages'],
         'Customer Service': ['Answer client calls, emails and walk-ins', 'Process endorsements, ID cards and certificates', 'Help clients with billing and payments', 'Log every service request in the AMS'],
-        IT: ['Review and work IT tickets', 'Set up and remove Binder Book / AMS logins and email accounts', 'Keep computers, phones and printers working and updated', 'Back up data and protect client information (passwords, MFA, phishing)']
+        IT: ['Review and work IT tickets', 'Set up and remove Binder Book / AMS logins and email accounts', 'Keep computers, phones and printers working and updated', 'Back up data and protect client information (passwords, MFA, phishing)'],
+        Marketing: ['Post on social media and keep Google reviews up to date', 'Plan promotions, flyers and referral campaigns', 'Track where new leads come from', 'Keep the website and agency branding consistent']
     };
     // Department setup lives in hr_store as cfg:departments → { list: [{ name, duties: [{ id, text }] }] }.
     function deptCfg() {
