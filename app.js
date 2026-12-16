@@ -10528,6 +10528,9 @@ function exportCSAgentReportCSV() {
 // Binder Book agent, matched by policy number. The agent is paid their
 // agent % of it, new business and renewals alike, and a negative line (a
 // cancellation or chargeback) comes back off at the same rate.
+// Two exceptions come from the My Commissions rules: an agent on a flat-fee
+// rule is paid that month's flat statement instead, and a fixed monthly
+// charge (a licensing fee) comes off the agent's commission.
 
 // The standard rule: half of earned commission, unless the agency default or
 // an agent's own rule says otherwise. agency.js carries the same number.
@@ -10651,6 +10654,18 @@ function _acMonthFor(name, production, stmt, pct, fix) {
     };
 }
 
+// An agent on a flat-fee rule (SPECIAL_COMMISSION_RULES, e.g. Amanda Montano
+// from November 2026) is paid that month's flat statement instead of a % of
+// carrier commission: the same rows My Commissions and her agent view show.
+function _acFlatFor(name, monthLabel) {
+    return _specialRuleApplies(name, monthLabel) ? _specialCommissionRows(name, monthLabel) : null;
+}
+// Fixed monthly charges that come off an agent's pay (SPECIAL_MONTHLY_CHARGES,
+// e.g. the licensing fee Jorge Castro pays toward Amanda's).
+function _acChargesTotal(name, monthLabel) {
+    return _acCents(_monthlyChargesFor(name, monthLabel).reduce((s, c) => s + (+c.amount || 0), 0));
+}
+
 function _acBuildRows(monthLabel) {
     const stmt  = csGetCombined(monthLabel);
     const rules = _acCommissionRules();
@@ -10671,7 +10686,13 @@ function _acBuildRows(monthLabel) {
     });
     const rows = names.map(name => {
         const rule = _acRuleFor(name, rules);
-        return Object.assign({ name, rule }, _acMonthFor(name, written[name] || [], stmt, rule.pct, fix));
+        const flat = _acFlatFor(name, monthLabel);
+        const row  = Object.assign({ name, rule, flat }, _acMonthFor(name, written[name] || [], stmt, flat ? null : rule.pct, fix));
+        if (flat) row.agentComm = _acCents(flat.total);
+        row.beforeCharges = row.agentComm;
+        row.chargesTotal  = _acChargesTotal(name, monthLabel);
+        row.agentComm     = _acCents(row.agentComm - row.chargesTotal);
+        return row;
     });
     const unassigned = _acMonthFor(AC_UNASSIGNED, [], stmt, null, fix);
     if (unassigned.txns.length) rows.push(Object.assign({ name: AC_UNASSIGNED, rule: null }, unassigned));
@@ -10690,7 +10711,9 @@ function renderAgentCommissions(monthLabel) {
     const earned     = _acCents(rows.reduce((s, r) => s + r.earned, 0));
     const paid       = _acCents(agents.reduce((s, r) => s + r.agentComm, 0));
     const dflt       = _acDefaultAgentPct(_acCommissionRules());
-    const ownCount   = agents.filter(r => r.rule.own).length;
+    const ownCount   = agents.filter(r => r.rule.own && !r.flat).length;
+    const flatNames  = agents.filter(r => r.flat).map(r => _esc(r.name));
+    const charged    = agents.filter(r => r.chargesTotal);
 
     document.getElementById('acMonthLabel').textContent = '— ' + monthLabel;
 
@@ -10708,28 +10731,31 @@ function renderAgentCommissions(monthLabel) {
     document.getElementById('acRuleLine').innerHTML =
         `<strong style="color:var(--navy);">Agent commission = agent % × the commission the carrier paid</strong>, ` +
         `new business and renewals alike. Every agent gets <strong>${dflt}%</strong> unless they have their own rule` +
-        (ownCount ? ` (${ownCount} do)` : '') + `. Click an agent for their production, carrier transactions and commission.`;
+        (ownCount ? ` (${ownCount} do)` : '') + '.' +
+        (flatNames.length ? ` ${flatNames.join(', ')} ${flatNames.length === 1 ? 'is' : 'are'} paid flat fees this month instead.` : '') +
+        (charged.length ? ' Monthly charges (such as a licensing fee) come off the agent\'s commission.' : '') +
+        ` Click an agent for their production, carrier transactions and commission.`;
 
     const cell = 'padding:9px 12px;';
     body.innerHTML = rows.map((r, i) => {
         const un   = r.name === AC_UNASSIGNED;
         const sel  = r.name === acSelectedAgent;
-        const idle = !un && !r.production.length && !r.txns.length;
+        const idle = !un && !r.production.length && !r.txns.length && !r.agentComm;
         const bg   = sel ? 'background:#ecfdf5;' : un ? 'background:#fffbeb;' : '';
         return `<tr tabindex="0" onclick="acSelectAgent(${i})" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();acSelectAgent(${i});}"
                     style="cursor:pointer;border-bottom:1px solid var(--gray-100);${bg}${idle ? 'color:var(--gray-400);' : ''}">
             <td style="${cell}border-left:3px solid ${sel ? '#047857' : 'transparent'};">
                 <div style="font-weight:600;color:${un ? '#92400e' : idle ? 'var(--gray-400)' : 'var(--navy)'};">${un ? '⚠️ Unassigned / Needs Review' : _esc(r.name)}</div>
-                <div style="font-size:10.5px;margin-top:2px;color:${un ? '#b45309' : r.rule.own ? '#1d4ed8' : 'var(--gray-400)'};">
-                    ${un ? 'policy # not found in the Binder Book — nobody is paid on these yet' : r.rule.own ? 'own rule' : 'agency default'}
+                <div style="font-size:10.5px;margin-top:2px;color:${un ? '#b45309' : r.flat ? '#4338ca' : r.rule.own ? '#1d4ed8' : 'var(--gray-400)'};">
+                    ${un ? 'policy # not found in the Binder Book — nobody is paid on these yet' : r.flat ? 'flat fees' : r.rule.own ? 'own rule' : 'agency default'}
                 </div>
             </td>
             <td style="${cell}text-align:center;">${un ? '—' : r.production.length}</td>
             <td style="${cell}text-align:right;">${un ? '—' : _acMoney(r.premium)}</td>
             <td style="${cell}text-align:center;">${r.txns.length}</td>
             <td style="${cell}text-align:right;font-weight:600;color:${r.earned < 0 ? '#dc2626' : idle ? 'inherit' : '#059669'};">${_acMoney(r.earned)}</td>
-            <td style="${cell}text-align:center;">${un ? '—' : r.rule.pct + '%'}</td>
-            <td style="${cell}text-align:right;font-weight:700;color:${un ? 'var(--gray-400)' : r.agentComm < 0 ? '#dc2626' : idle ? 'inherit' : 'var(--navy)'};">${un ? '—' : _acMoney(r.agentComm)}</td>
+            <td style="${cell}text-align:center;">${un ? '—' : r.flat ? 'flat' : r.rule.pct + '%'}</td>
+            <td style="${cell}text-align:right;font-weight:700;color:${un ? 'var(--gray-400)' : r.agentComm < 0 ? '#dc2626' : idle ? 'inherit' : 'var(--navy)'};">${un ? '—' : _acMoney(r.agentComm)}${!un && r.chargesTotal ? `<div style="font-size:10.5px;font-weight:400;color:#b91c1c;">after ${_acMoney(r.chargesTotal)} charge</div>` : ''}</td>
         </tr>`;
     }).join('') || `<tr><td colspan="7" style="text-align:center;color:var(--gray-400);padding:24px;">No agents yet — add them under Agents.</td></tr>`;
 
@@ -10786,9 +10812,11 @@ function _acHistory(name, pct) {
         });
     });
     Object.values(byMonth).forEach(b => {
+        const flat  = _acFlatFor(name, b.month);
+        b.flat      = !!flat;
         b.txns      = b.earnedCents.length;
         b.earned    = b.earnedCents.reduce((s, c) => s + c, 0) / 100;
-        b.agentComm = _acSplit(b.earnedCents, pct).total / 100;
+        b.agentComm = _acCents((flat ? flat.total : _acSplit(b.earnedCents, pct).total / 100) - _acChargesTotal(name, b.month));
     });
     return Object.values(byMonth)
         .sort((a, b) => _acMonthValue(b.month) - _acMonthValue(a.month))
@@ -10832,6 +10860,7 @@ function _acRenderDetail(monthLabel) {
                     <h3 style="margin:0;font-size:16px;color:${un ? '#92400e' : 'var(--navy)'};">${un ? '⚠️ Unassigned / Needs Review' : _esc(row.name)}</h3>
                     <div style="font-size:12px;color:var(--gray-500);margin-top:3px;">
                         ${un ? 'Statement lines whose policy number did not match a Binder Book entry. Nobody is paid on them until they are matched to an agent.'
+                             : row.flat ? `Paid flat fees this month (${_esc(SPECIAL_COMMISSION_RULES[row.name].label)}), not a % of carrier commission · ${_esc(monthLabel)}`
                              : `${row.rule.pct}% of earned commission, new business and renewals alike — ${row.rule.own ? 'their own rule' : 'the agency default'} · ${_esc(monthLabel)}`}
                     </div>
                 </div>
@@ -10841,8 +10870,11 @@ function _acRenderDetail(monthLabel) {
                 ${un ? '' : pill('Policies Written', row.production.length) + pill('Premium Written', _acMoney(row.premium))}
                 ${pill('Carrier Transactions', row.txns.length)}
                 ${pill('Earned Commission', _acMoney(row.earned))}
+                ${un || !row.chargesTotal ? '' : pill('Monthly Charges', _acMoney(-row.chargesTotal))}
                 ${un ? '' : pill('Agent Commission', _acMoney(row.agentComm))}
             </div>`;
+    if (row.flat) html += `<div style="margin-top:14px;">${_specialCommissionHtml(row.name, monthLabel)}</div>`;
+    if (!un && row.chargesTotal) html += _monthlyChargesHtml(row.name, monthLabel);
 
     if (!un) {
         _acHistoryRows = _acHistory(row.name, row.rule.pct);
@@ -10856,7 +10888,7 @@ function _acRenderDetail(monthLabel) {
                     <td style="${td}text-align:right;">${_acMoney(h.premium)}</td>
                     <td style="${td}text-align:center;">${h.hasStmt ? h.txns : '—'}</td>
                     <td style="${td}text-align:right;">${h.hasStmt ? _acMoney(h.earned) : '<span style="color:var(--gray-400);">no statement</span>'}</td>
-                    <td style="${td}text-align:right;font-weight:600;">${h.hasStmt ? _acMoney(h.agentComm) : '—'}</td>
+                    <td style="${td}text-align:right;font-weight:600;">${h.hasStmt || h.flat ? _acMoney(h.agentComm) + (h.flat ? ' <span style="font-weight:400;font-size:10.5px;color:#4338ca;">flat</span>' : '') : '—'}</td>
                 </tr>`;
             }).join('') + '</tbody></table></div>';
 
@@ -10884,19 +10916,21 @@ function _acRenderDetail(monthLabel) {
         String(a.e.carrier || '').localeCompare(String(b.e.carrier || '')) ||
         String(_csClientName(a.e)).localeCompare(String(_csClientName(b.e))));
     html += heading('receipt', `Carrier Transactions — ${_esc(monthLabel)}`, 'from this month\'s carrier statements');
-    html += tableOpen + `<thead><tr style="background:var(--gray-50);">${th('Insured')}${th('Policy #')}${th('Carrier')}${th('Transaction')}${th('Earned Commission', 'right')}${un ? '' : th(`Agent Commission (${row.rule.pct}%)`, 'right')}</tr></thead><tbody>` +
+    // A flat-fee month pays nothing per line, so the per-line column goes.
+    const perLine = !un && !row.flat;
+    html += tableOpen + `<thead><tr style="background:var(--gray-50);">${th('Insured')}${th('Policy #')}${th('Carrier')}${th('Transaction')}${th('Earned Commission', 'right')}${perLine ? th(`Agent Commission (${row.rule.pct}%)`, 'right') : ''}</tr></thead><tbody>` +
         (txns.map(t => `<tr>
             <td style="${td}font-weight:600;">${_esc(_csClientName(t.e) || '—')}</td>
             <td style="${td}font-family:monospace;">${_esc(t.e.policyNumber || '—')}</td>
             <td style="${td}">${_esc(t.e.carrier || '—')}</td>
             <td style="${td}">${_esc(t.e.transaction || '—')}</td>
             <td style="${td}text-align:right;color:${t.earned < 0 ? '#dc2626' : '#059669'};">${_acMoney(t.earned)}</td>
-            ${un ? '' : `<td style="${td}text-align:right;font-weight:600;color:${t.agentAmt < 0 ? '#dc2626' : 'var(--navy)'};">${_acMoney(t.agentAmt)}</td>`}
-        </tr>`).join('') || `<tr><td colspan="${un ? 5 : 6}" style="${td}text-align:center;color:var(--gray-400);padding:16px;">No carrier transactions on this month's statements.</td></tr>`) +
+            ${perLine ? `<td style="${td}text-align:right;font-weight:600;color:${t.agentAmt < 0 ? '#dc2626' : 'var(--navy)'};">${_acMoney(t.agentAmt)}</td>` : ''}
+        </tr>`).join('') || `<tr><td colspan="${perLine ? 6 : 5}" style="${td}text-align:center;color:var(--gray-400);padding:16px;">No carrier transactions on this month's statements.</td></tr>`) +
         `</tbody>` + (txns.length ? `<tfoot><tr style="background:var(--gray-50);">
             <td colspan="4" style="${tf}">${txns.length} transaction${txns.length === 1 ? '' : 's'}</td>
             <td style="${tf}text-align:right;">${_acMoney(row.earned)}</td>
-            ${un ? '' : `<td style="${tf}text-align:right;">${_acMoney(row.agentComm)}</td>`}
+            ${perLine ? `<td style="${tf}text-align:right;">${_acMoney(row.beforeCharges)}</td>` : ''}
         </tr></tfoot>` : '') + '</table></div></div>';
 
     host.innerHTML = html;

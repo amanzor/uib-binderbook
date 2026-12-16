@@ -165,9 +165,13 @@
         if (typeof _acBuildRows === 'function') {
             months.forEach(function (m) {
                 payouts[m] = _acBuildRows(m).filter(function (r) { return r.txns.length || r.production.length; }).map(function (r) {
-                    return r.rule
-                        ? { agent: r.name, policiesWritten: r.production.length, earned: r2(r.earned), agentPct: r.rule.pct, agentCommission: r2(r.agentComm), rule: r.rule.own ? 'own' : 'agency default' }
-                        : { agent: 'Unassigned', earned: r2(r.earned), agentCommission: 0 };
+                    if (!r.rule) return { agent: 'Unassigned', earned: r2(r.earned), agentCommission: 0 };
+                    var p = { agent: r.name, policiesWritten: r.production.length, earned: r2(r.earned) };
+                    if (r.flat) { p.rule = 'flat fees'; p.flatFees = r2(r.beforeCharges); }
+                    else { p.rule = r.rule.own ? 'own' : 'agency default'; p.agentPct = r.rule.pct; }
+                    if (r.chargesTotal) p.monthlyCharges = r2(r.chargesTotal);
+                    p.agentCommission = r2(r.agentComm);
+                    return p;
                 });
             });
         }
@@ -243,7 +247,7 @@
         '- agency / agents: totals of every calculated statement line by agent, month, carrier, line of business and transaction type. commission = agency commission dollars; premium = written premium; avgRatePct = commission ÷ premium × 100. "Unassigned (house)" = lines not credited to any agent.',
         '- lines: EVERY calculated statement line, as rows in lineColumns order. creditedTo = the agent the line currently counts for ("" = unassigned). bookAgent = whose Binder Book client it is; bookMatch = "policy" (the policy number is on that agent\'s Binder Book entry: reliable) or "name" (only the client name and carrier match: possible, needs checking).',
         '- unclaimedByAgent: per agent, unassigned lines that are their Binder Book clients. disputedByAgent: lines credited to someone else that are their Binder Book clients.',
-        '- payouts: the Agent Commissions dashboard per month — earned (commission on the agent\'s lines), agentPct, agentCommission (what the agent is paid). rules: the agency default agent % and agents with their own %. Quote these numbers; do not recompute them another way.',
+        '- payouts: the Agent Commissions dashboard per month — earned (commission on the agent\'s lines), agentPct, agentCommission (what the agent is paid). An agent with rule "flat fees" is paid flatFees that month (its count × rate lines are in agentPay), not a %; monthlyCharges (e.g. a licensing fee) has already been taken off agentCommission. rules: the agency default agent % and agents with their own %. Quote these numbers; do not recompute them another way.',
         '- documents: per month, statement files uploaded on the Documents page (documentsPage) and on each agent\'s month (agentFiles); calculated = whether that month has calculated lines. Files are read into lines with the ✨ AI button on the month. If a month has files but calculated is false, say its lines are not calculated yet and to use ✨ AI on that month. documents is null if the file list could not be loaded.',
         '- omittedMonths: months left out of lines because there were too many; say so if a question needs them.',
         'Crediting lines to an agent ("add these commissions to her statement"):',
