@@ -8972,7 +8972,9 @@ function _agentAiFindConflicts(statements, agent) {
     const me = _agentAiNormAgent(agent), out = [];
     statements.forEach(st => (st.transactions || []).forEach(t => {
         const d = _agentAiDigits(t.policyNumber);
-        const hit = (d.length >= 8 && byPol[d]) || byName[_agentAiNameKey(t.customerName)];
+        let hit = null;
+        if (window.UIBCommMatch) { const r = UIBCommMatch.lookup(t.customerName || '', t.policyNumber || ''); if (r.agent) hit = { agent: r.agent }; }
+        else hit = (d.length >= 8 && byPol[d]) || byName[_agentAiNameKey(t.customerName)];
         if (hit && _agentAiNormAgent(hit.agent) !== me)
             out.push({ client: t.customerName || '', policy: t.policyNumber || '', carrier: st.carrier || '', owner: hit.agent, amount: parseFloat(t.commissionAmount) || 0 });
     }));
@@ -13684,6 +13686,7 @@ GUIDELINES:
 - Be precise. This is financial reconciliation work.
 - Match transactions by policy number FIRST (highest confidence), then by customer name.
 - If a customer name has multiple matches, prefer the entry with the matching carrier.
+- For commission statements the APP assigns the agent after you answer, from the UIB-AMS agent on record: your job is to read every line exactly (client name, policy number, type, premium, commission, credit or debit). Do not drop a line because you cannot match it.
 - Mark match confidence honestly: "high" (policy# exact match), "medium" (customer name + carrier match), "low" (customer name only), "none" (no match found).
 - Be ready to explain your reasoning.`;
 
@@ -13785,6 +13788,9 @@ async function claudeAdminSendMessage() {
         _claudeAdminMessages.push({ role: 'assistant', content: replyText });
 
         const statements = pdfsAttached ? claudeAdminParseAllStatements(replyText) : [];
+        // The AI reads the statement; the agent on every line is assigned here
+        // from the AMS agent on record (then the Binder Book) — see uib-comm-match.js.
+        if (window.UIBCommMatch) statements.forEach(st => UIBCommMatch.assign(st));
 
         if (statements.length > 0) {
             const msg = claudeAdminAddMessage('assistant', '');
