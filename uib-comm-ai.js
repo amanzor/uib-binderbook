@@ -134,7 +134,7 @@
         '- If the summary does not contain what is asked (e.g. a month that was not uploaded), say so and say which upload would answer it.',
         '- For a "full report", include: agency totals, ranking of agents, month-by-month trend, top carriers, top lines, and 3 recommended actions.',
         '- "agentPay" is each agent\'s pay already calculated from the commission rules on their HR profile (the source of truth). Each month lists every rule with its calculation (e.g. "12 × $15", "85% of $1,200 agency commission") and amount. When asked what an agent earned or is owed, use agentPay exactly, show those lines, and state what the agency keeps (agency commission − agent pay). Never invent a rate. If a % rule shows "no matching statement rows", say that statement data is needed for it.',
-        '- You cannot read PDFs or build statements yourself in this answer. If asked to process a month or produce an agent\'s statement, tell the user to type exactly "Run <Month> commissions" or "Make <Agent>\'s <Month> statement" — the app does those.',
+        '- You cannot read PDFs or build statements yourself in this answer. If asked to process a month or produce an agent\'s statement, tell the user to type exactly "Run <Month> commissions", "Calculate <Month> commissions for all agents" or "Make <Agent>\'s <Month> statement" — the app does those.',
         '- Be concise. No preamble.'
     ].join('\n');
 
@@ -422,7 +422,12 @@
         if (btn) { btn.disabled = true; btn.textContent = 'Saving…'; }
         var done = 0, chain = Promise.resolve();
         idx.forEach(function (i) { chain = chain.then(function () { return save(i, true); }).then(function (r) { if (r) done++; }); });
-        chain.then(function () { if (btn) { btn.textContent = '✓ Saved ' + done + ' of ' + idx.length; btn.style.background = '#64748b'; } });
+        chain.then(function () {
+            if (btn) { btn.textContent = '✓ Saved ' + done + ' of ' + idx.length; btn.style.background = '#64748b'; }
+            // Straight on to every agent's commission for that month, each under their own pay rules.
+            var m = idx.length && results[idx[0]].statementMonth;
+            if (done && m && window.UIBCommStmt && UIBCommStmt.all) UIBCommStmt.all(m, { say: say, esc: esc, money: money, runBatch: runBatch, busy: function () { return busy; } });
+        });
     }
 
     function mount() {
@@ -453,7 +458,7 @@
         hello();
     }
     function hello() {
-        say('assistant', 'Hi! Drop this month\'s carrier statements here and I\'ll read them, check the totals and give every line to the original agent from the AMS. Or pick a report above and ask me anything about the statements already saved.<div style="margin-top:6px;color:#475569;">You can also type: <b>Run November commissions</b> (I read the PDFs already filed under Documents) or <b>Make Jorge\'s November statement</b> (royalty, expenses, cash owed and net, ready to print).</div>');
+        say('assistant', 'Hi! Drop this month\'s carrier statements here and I\'ll read them, check the totals and give every line to the original agent from the AMS. Or pick a report above and ask me anything about the statements already saved.<div style="margin-top:6px;color:#475569;">You can also type: <b>Run November commissions</b> (I read the PDFs already filed under Documents), <b>Calculate November commissions for all agents</b> (everyone, under their own pay rules) or <b>Make Jorge\'s November statement</b> (royalty, expenses, cash owed and net, ready to print).</div>');
     }
     function open() {
         mount(); var b = $('commAnBox'); if (!b) return;
