@@ -9632,6 +9632,9 @@ function csRenderAgentView() {
     const box = document.getElementById('csAgentView');
     const detail = document.getElementById('csDetail');
     if (!box) return;
+    // The Max AI Analyst chat box sits right under the agent cards / month tiles.
+    // Park it outside this box while the layout is redrawn so the chat is kept.
+    if (window.UIBCommAI && UIBCommAI.park) UIBCommAI.park();
     const { list, all } = _csAgentsAcrossMonths();
     const info = csViewAgent === '__ALL__' ? all : list.find(a => a.agent === csViewAgent);
     if (csViewAgent && !info) { csViewAgent = null; csViewMonth = null; }
@@ -9652,7 +9655,9 @@ function csRenderAgentView() {
         box.innerHTML = `<h4 style="font-size:14px;font-weight:700;color:var(--navy);margin:0 0 10px;">Choose an agent</h4>
             <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:12px;">
                 ${list.map(card).join('')}${card(all)}
-            </div>`;
+            </div>
+            <div id="commAnSlot"></div>`;
+        if (window.UIBCommAI && UIBCommAI.place) UIBCommAI.place();
         return;
     }
 
@@ -9694,6 +9699,7 @@ function csRenderAgentView() {
             <span style="margin-left:auto;display:flex;gap:6px;">${years.map(y => `<button class="btn-sm ${y === csViewYear ? 'btn-primary' : 'btn-secondary'}" onclick="csSetViewYear(${y})">${y}</button>`).join('')}</span>
         </div>
         <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:10px;">${monthBtns}</div>
+        <div id="commAnSlot"></div>
         ${csViewMonth ? `
         <div id="csAgentFilesPanel" style="margin-top:16px;border:1px solid var(--gray-200);border-radius:12px;padding:14px 16px;background:#fff;">
             <h4 style="margin:0 0 10px;font-size:14px;color:var(--navy);">📁 ${_claudeEsc(name)} · ${_claudeEsc(csViewMonth)} — statement files</h4>
@@ -9710,6 +9716,7 @@ function csRenderAgentView() {
             <div id="csAgentFileList"></div>
         </div>
         <div id="csAgentDash"></div>` : ''}`;
+    if (window.UIBCommAI && UIBCommAI.place) UIBCommAI.place();
     csLoadAgentFileCounts();
     if (csViewMonth) csLoadAgentFileList();
     if (csViewMonth) csRenderAgentDash(csViewMonth);

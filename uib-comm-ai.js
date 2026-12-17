@@ -472,6 +472,9 @@
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', mount); else mount();
     window.UIBCommAI = {
         open: open, mount: mount,
+        // Keep the one chat box (and its conversation) right under the month tiles as the layout is redrawn.
+        park: function () { var b = $('commAnBox'), h = $('commAnHost'); if (b && h && b.parentNode !== h) h.appendChild(b); },
+        place: function () { mount(); var b = $('commAnBox'), sl = $('commAnSlot'); if (b && sl) sl.appendChild(b); },
         close: function () {},
         reset: function () { history = []; snap = null; pdfs = []; results = []; showFiles(); var m = $('commAnMsgs'); if (m) { m.innerHTML = ''; hello(); } },
         quick: function (i) { if (!hrRules) { loadHrRules().then(function () { ask(QUICK[i][1]); }); return; } ask(QUICK[i][1]); },
