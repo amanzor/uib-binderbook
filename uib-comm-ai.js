@@ -52,23 +52,74 @@
         return { generated: new Date().toISOString().slice(0, 10), months: months, agency: tidy(agency), agents: agents, agentPay: computePay(months) };
     }
 
-    // ── Agent pay from the app's own flat-fee calculator (same numbers as My Commissions) ──
+    // ── HR commission rules = source of truth for agent pay ──
+    // Read only the rule fields from HR (admins only; never SSNs or anything else).
+    var hrRules = null;
+    function loadHrRules() {
+        var A = window.UIBAuth || {};
+        return Promise.resolve(A.ensureFresh ? A.ensureFresh() : null).then(function () {
+            return fetch(A.SUPABASE_URL + '/rest/v1/hr_store?select=agent:value->>agentName,first:value->>firstName,last:value->>lastName,payType:value->>payType,rules:value->commissionRules&key=like.emp:*',
+                { headers: { apikey: A.SUPABASE_ANON, Authorization: 'Bearer ' + ((A.token && A.token()) || A.SUPABASE_ANON) } });
+        }).then(function (r) { return r.ok ? r.json() : []; }).then(function (rows) {
+            hrRules = {};
+            (rows || []).forEach(function (x) { var n = x.agent || ((x.first || '') + ' ' + (x.last || '')).trim(); if (n && Array.isArray(x.rules) && x.rules.length) hrRules[n] = { payType: x.payType, rules: x.rules }; });
+            return hrRules;
+        }).catch(function () { return (hrRules = {}); });
+    }
+    function txKind(t) {
+        t = String(t || '').toLowerCase();
+        if (/re-?write|renew a-?b/.test(t)) return 'Rewrite';
+        if (/requote/.test(t)) return 'Requote';
+        if (/renew/.test(t)) return 'Renewal';
+        if (/underwrit/.test(t)) return 'Underwriting';
+        if (/^new|new bus|\bnb\b/.test(t)) return 'New business';
+        if (/endors|change/.test(t)) return 'Endorsement';
+        return 'Other';
+    }
+    function lineHit(rule, lob) { var L = String(rule.line || 'All lines'); return L === 'All lines' || String(lob || '').toLowerCase().indexOf(L.toLowerCase().split(/[ /]/)[0]) !== -1; }
+    // Counts per transaction type for one agent+month: the app's own counters
+    // (Binder Book entries, AMS Renewals notes, cleared underwriting) when it has them,
+    // else the agent's rows on the uploaded carrier statements.
+    function countsFor(agent, m, stRows) {
+        var c = {};
+        try {
+            if (typeof _specialCommissionRows === 'function' && typeof SPECIAL_COMMISSION_RULES !== 'undefined' && SPECIAL_COMMISSION_RULES[agent]) {
+                var r = _specialCommissionRows(agent, m) || {};
+                (r.rows || []).forEach(function (x) { if (x.monthly) return; var k = txKind(x.label); c[k] = (c[k] || 0) + (+x.count || 0); });
+                if (Object.keys(c).length) return c;
+            }
+        } catch (e) {}
+        stRows.forEach(function (e) { var k = txKind(e.transaction); c[k] = (c[k] || 0) + 1; });
+        return c;
+    }
     function computePay(months) {
         var out = {};
-        try {
-            if (typeof SPECIAL_COMMISSION_RULES === 'undefined' || typeof _specialCommissionRows !== 'function') return out;
-            Object.keys(SPECIAL_COMMISSION_RULES).forEach(function (agent) {
-                var pay = { byMonth: {}, total: 0 };
-                (months || []).forEach(function (m) {
-                    if (typeof _specialRuleApplies === 'function' && !_specialRuleApplies(agent, m)) return;
-                    var r = _specialCommissionRows(agent, m) || {};
-                    pay.byMonth[m] = { lines: (r.rows || []).map(function (x) { return { type: x.label, count: x.count, rate: x.rate, perMonth: !!x.monthly, amount: r2(x.amount) }; }), total: r2(r.total) };
-                    pay.total += +r.total || 0;
+        if (!hrRules || typeof csGetCombined !== 'function') return out;
+        Object.keys(hrRules).forEach(function (agent) {
+            var rules = hrRules[agent].rules, pay = { payType: hrRules[agent].payType, rules: rules, byMonth: {}, total: 0 };
+            (months || []).forEach(function (m) {
+                var st = csGetCombined(m), rows = st ? (st.entries || []).filter(function (e) { return e.agentMatch === agent; }) : [];
+                var counts = countsFor(agent, m, rows), lines = [], tot = 0;
+                rules.forEach(function (r) {
+                    var v = +r.value || 0, tx = r.tx || 'All';
+                    // A more specific rule (a named line) takes its rows away from an "All lines" rule.
+                    var specific = rules.filter(function (o) { return o !== r && o.tx === tx && o.line && o.line !== 'All lines'; });
+                    var match = rows.filter(function (e) { return (tx === 'All' || txKind(e.transaction) === tx) && lineHit(r, e.lob) && !((r.line || 'All lines') === 'All lines' && specific.some(function (o) { return lineHit(o, e.lob); })); });
+                    var amt = 0, n = 0, base = '';
+                    if (r.type === 'Flat $ per policy') {
+                        n = (r.line && r.line !== 'All lines') ? match.length : Math.max(0, (counts[tx] != null ? counts[tx] : match.length) - rows.filter(function (e) { return txKind(e.transaction) === tx && specific.some(function (o) { return lineHit(o, e.lob); }); }).length);
+                        amt = n * v; base = n + ' × $' + v;
+                    } else {
+                        var sum = match.reduce(function (a, e) { return a + (r.type === '% of premium' ? (+e.writtenPremium || +e.basePremium || 0) : (+e.commission || 0)); }, 0);
+                        n = match.length; amt = sum * v / 100; base = v + '% of $' + r2(sum) + (r.type === '% of premium' ? ' premium' : ' agency commission') + (n ? '' : ' (no matching statement rows)');
+                    }
+                    amt = r2(amt); tot += amt;
+                    lines.push({ rule: tx + ' · ' + (r.line || 'All lines') + ' · ' + r.type + ' ' + v, count: n, calc: base, amount: amt });
                 });
-                pay.total = r2(pay.total);
-                if (Object.keys(pay.byMonth).length) out[agent] = pay;
+                if (tot || rows.length || Object.keys(counts).length) { pay.byMonth[m] = { lines: lines, total: r2(tot) }; pay.total += tot; }
             });
-        } catch (e) { /* pay is optional */ }
+            pay.total = r2(pay.total); out[agent] = pay;
+        });
         return out;
     }
 
@@ -82,7 +133,7 @@
         '- Flag useful things: months with zero activity, sudden drops, low commission rates, carriers concentrated in one agent, a large unassigned amount that should be matched to agents.',
         '- If the summary does not contain what is asked (e.g. a month that was not uploaded), say so and say which upload would answer it.',
         '- For a "full report", include: agency totals, ranking of agents, month-by-month trend, top carriers, top lines, and 3 recommended actions.',
-        '- "agentPay" is each flat-fee agent\'s pay already calculated by the app (count × rate per type, e.g. New business $15, Rewrite $10, cleared Underwriting $10, Renewal $5). When asked what such an agent earned or is owed, use agentPay exactly and show the count × rate lines. Never invent a rate.',
+        '- "agentPay" is each agent\'s pay already calculated from the commission rules on their HR profile (the source of truth). Each month lists every rule with its calculation (e.g. "12 × $15", "85% of $1,200 agency commission") and amount. When asked what an agent earned or is owed, use agentPay exactly, show those lines, and state what the agency keeps (agency commission − agent pay). Never invent a rate. If a % rule shows "no matching statement rows", say that statement data is needed for it.',
         '- Be concise. No preamble.'
     ].join('\n');
 
@@ -155,6 +206,7 @@
     ];
     function open() {
         snap = buildSnapshot(); history = [];
+        loadHrRules().then(function (r) { if (snap) snap.agentPay = computePay(snap.months); var n = Object.keys(r).length, i = $('commAnInfo'); if (i && n) i.textContent += ' HR pay rules loaded for ' + n + ' agent(s).'; });
         var p = $('commAnPanel');
         if (!p) {
             p = document.createElement('div'); p.id = 'commAnPanel'; p.className = 'uib-ai-card';
@@ -182,6 +234,6 @@
         close: function () { var p = $('commAnPanel'); if (p) p.style.display = 'none'; },
         quick: function (i) { ask(QUICK[i][1]); },
         send: function () { var i = $('commAnIn'); var q = i.value.trim(); i.value = ''; ask(q); },
-        snapshot: buildSnapshot
+        snapshot: buildSnapshot, _loadRules: loadHrRules, _pay: computePay
     };
 })();

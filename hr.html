@@ -565,7 +565,7 @@
             (base === 'Hourly' ? fld('hourlyRate', 'Hourly wage ($ per hour)', e.hourlyRate != null ? e.hourlyRate : (/hourly/i.test(e.payType || '') ? e.payRate : ''), 'number') + fld('hoursPerWeek', 'Hours per week', e.hoursPerWeek, 'number') : '') +
             fld('payFrequency', 'Paid', e.payFrequency, null, ['Weekly', 'Every 2 weeks', 'Twice a month', 'Monthly']) + fld('lastRaise', 'Last raise date', e.lastRaise, 'date') + '</div>' +
             (comm ? '<span id="crMarker"></span><h4 class="sec">Commission rules</h4><p class="note" style="margin:0 0 6px;">One row per rule, e.g. Personal Auto · New business · 50% of agency commission. The most specific rule wins.</p>' +
-                (rules.length ? '<div style="overflow:auto;"><table><thead><tr><th>Line of business</th><th>Transaction</th><th>Paid as</th><th style="width:110px;">Amount</th><th>Note</th><th></th></tr></thead><tbody>' + rules.map(function (r, i) {
+                '<div class="fg" style="margin-bottom:8px;">' + fld('commissionFrom', 'Rules apply from (month)', e.commissionFrom, 'month') + '</div>' + (rules.length ? '<div style="overflow:auto;"><table><thead><tr><th>Line of business</th><th>Transaction</th><th>Paid as</th><th style="width:110px;">Amount</th><th>Note</th><th></th></tr></thead><tbody>' + rules.map(function (r, i) {
                     return '<tr class="cr-row">' + '<td>' + sel('line', r.line, CR_LINES) + '</td><td>' + sel('tx', r.tx, CR_TX) + '</td><td>' + sel('type', r.type, CR_TYPES) + '</td>' +
                         '<td><input class="in" data-cr="value" type="number" step="any" value="' + esc(r.value == null ? '' : r.value) + '" placeholder="' + (/^Flat/.test(r.type || '') ? '$' : '%') + '"></td>' +
                         '<td><input class="in" data-cr="note" value="' + esc(r.note || '') + '" placeholder="optional"></td><td><button type="button" class="btn sm" onclick="HR.crRm(' + i + ')">✕</button></td></tr>'; }).join('') + '</tbody></table></div>' : '<p class="note">No rules yet.</p>') +
@@ -804,7 +804,7 @@
         editEmp: function () { editEmp(); }, openEmp: function (id, t) { editEmp(id, t); }, empTab: function (t) { grab(); empTab = t; drawEmp(); },
         saveEmp: saveEmp, deleteEmp: deleteEmp,
         payBase: function (b) { grab(); editing.payBase = b; if (b === 'None') editing.payCommission = true; drawEmp(); },
-        crAdd: function () { grab(); editing.payCommission = true; editing.commissionRules = editing.commissionRules || []; editing.commissionRules.push({ line: 'All lines', tx: 'New business', type: '% of agency commission', value: null, note: '' }); drawEmp(); },
+        crAdd: function () { grab(); editing.payCommission = true; editing.commissionRules = editing.commissionRules || []; editing.commissionRules.push({ line: 'All lines', tx: 'New business', type: 'Flat $ per policy', value: null, note: '' }); drawEmp(); },
         crRm: function (i) { grab(); editing.commissionRules.splice(i, 1); drawEmp(); },
         crCopy: function () {
             grab(); var rules = editing.commissionRules || [];
