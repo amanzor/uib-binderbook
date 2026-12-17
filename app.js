@@ -27,7 +27,7 @@ const _SB_HEADERS = {
 //  the new file. APP_BUILD must be a monotonically increasing integer
 //  (yyyymmdd, plus a trailing digit if you ship twice in a day).
 // ============================================================
-const APP_BUILD = 202612162;
+const APP_BUILD = 202612170;
 
 let _appOutdated = false;
 // Check for a newer published build as soon as any page opens, so a phone
@@ -8135,37 +8135,69 @@ function loadAgentCommissionData() {
 // Some agents are paid a flat dollar amount per transaction instead of the
 // percentage-based agency/agent split. Scoped to the current month (ET),
 // matching the rest of the My Commissions view.
-const SPECIAL_COMMISSION_RULES = {
-    // Amanda Montano — flat fees (owner, 12/16/2026):
-    //   New business $15 · Rewrite $10 · Cleared underwriting $10 ·
-    //   Renewals and requotes $5 each · $500 licensing fee per month,
-    //   which is charged to Jorge Castro (see SPECIAL_MONTHLY_CHARGES).
-    // New business, rewrites and underwriting are counted from her own
-    // entries; renewals and requotes are the interactions she recorded on the
-    // AMS Renewals page (a note on the policy: "Renewed effective…", "Requote").
-    'Amanda Montano': {
-        label: "Amanda's Commission Rule",
-        from: '2026-11',   // flat fees apply from this month; earlier months stay carrier-statement based
-        policyItems: [
-            { label: 'New Business', rate: 15, match: pt => /^new/i.test((pt || '').trim()) },
-            { label: 'Rewrites',     rate: 10, match: pt => /^rewrite/i.test((pt || '').trim()) || (pt || '').trim().toLowerCase() === 'renew a-b' }
-        ],
-        underwriting: { label: 'Cleared Underwriting', rate: 10 },
-        // AMS Renewals interactions: notes written by the agent on any policy.
-        // A policy renewed twice in a month (two entries, one policy #) pays once.
-        memoItems: [
-            { label: 'Renewals (AMS Renewals)', rate: 5, note: 'renewals she completed on the AMS Renewals page', match: t => /^renewed effective/i.test(t) },
-            { label: 'Requotes (AMS Renewals)', rate: 5, note: 'requotes she logged on the AMS Renewals page',    match: t => /requote/i.test(t) && !/^renewed effective/i.test(t) }
-        ],
-        monthlyItems: [
-            { label: 'Licensing fee', amount: 500, note: 'paid by Jorge Castro — deducted from his statement' }
-        ]
-    }
+// Flat-fee commission rules — built from each employee's HR profile
+// (Human Resources → employee → Job & Pay → Commission rules). Nothing is
+// hard-coded: whatever an admin enters there is what is paid here.
+//   Flat $ rules counted here: New business, Rewrite (incl. Renew A-B),
+//   Underwriting (cleared items), Renewal / Requote (AMS Renewals notes),
+//   Licensing fee (a fixed amount per month).
+//   % rules (of agency commission / premium) need carrier statements and are
+//   calculated by Max AI Analyst on Commission Statements.
+// "Rules apply from" on the HR profile sets the first month (YYYY-MM).
+const SPECIAL_COMMISSION_RULES = {};
+const _HR_FLAT_MATCH = {
+    'New business': { kind: 'policy', label: 'New Business', match: pt => /^new/i.test((pt || '').trim()) },
+    'Rewrite':      { kind: 'policy', label: 'Rewrites',     match: pt => /^rewrite/i.test((pt || '').trim()) || (pt || '').trim().toLowerCase() === 'renew a-b' },
+    'Underwriting': { kind: 'uw',     label: 'Cleared Underwriting' },
+    'Renewal':      { kind: 'memo',   label: 'Renewals (AMS Renewals)', note: 'renewals completed on the AMS Renewals page', match: t => /^renewed effective/i.test(t) },
+    'Requote':      { kind: 'memo',   label: 'Requotes (AMS Renewals)', note: 'requotes logged on the AMS Renewals page',    match: t => /requote/i.test(t) && !/^renewed effective/i.test(t) },
+    'Licensing fee':{ kind: 'monthly',label: 'Licensing fee' }
 };
+function _applyHrPayRules(rows) {
+    Object.keys(SPECIAL_COMMISSION_RULES).forEach(k => delete SPECIAL_COMMISSION_RULES[k]);
+    (rows || []).forEach(x => {
+        const agent = x.agent || ((x.first || '') + ' ' + (x.last || '')).trim();
+        const rules = Array.isArray(x.rules) ? x.rules : [];
+        const flat = rules.filter(r => r && (r.type === 'Flat $ per policy' || r.tx === 'Licensing fee') && _HR_FLAT_MATCH[r.tx] && (!r.line || r.line === 'All lines') && Number(r.value));
+        if (!agent || !flat.length) return;
+        const rule = { label: agent.split(' ')[0] + "'s Commission Rule", from: x.from || '', policyItems: [], memoItems: [], monthlyItems: [], underwriting: null };
+        flat.forEach(r => {
+            const m = _HR_FLAT_MATCH[r.tx], v = Number(r.value);
+            if (m.kind === 'policy') rule.policyItems.push({ label: m.label, rate: v, match: m.match });
+            else if (m.kind === 'memo') rule.memoItems.push({ label: m.label, rate: v, note: r.note || m.note, match: m.match });
+            else if (m.kind === 'uw') rule.underwriting = { label: m.label, rate: v };
+            else if (m.kind === 'monthly') rule.monthlyItems.push({ label: m.label, amount: v, note: r.note || '' });
+        });
+        SPECIAL_COMMISSION_RULES[agent] = rule;
+    });
+}
+let _hrPayLoaded = false;
+async function loadHrPayRules() {
+    try {
+        const A = window.UIBAuth; if (!A || !A.isSignedIn || !A.isSignedIn()) return false;
+        if (A.ensureFresh) await A.ensureFresh();
+        // Only the pay-rule fields are read (admins see everyone, agents only themselves).
+        const res = await fetch(SUPABASE_URL + '/rest/v1/hr_store?select=agent:value->>agentName,first:value->>firstName,last:value->>lastName,from:value->>commissionFrom,rules:value->commissionRules&key=like.emp:*',
+            { headers: { apikey: SUPABASE_ANON_KEY, Authorization: 'Bearer ' + (A.token() || SUPABASE_ANON_KEY) } });
+        if (!res.ok) return false;
+        _applyHrPayRules(await res.json());
+        _hrPayLoaded = true;
+        // Refresh whatever commission view is open so it uses the new rules.
+        try { if (document.getElementById('commissionStatementsSection')?.classList.contains('active') && typeof loadCommissionStatementsList === 'function') loadCommissionStatementsList(); } catch (e) {}
+        return true;
+    } catch (e) { return false; }
+}
+// Load once signed in, and again every 10 minutes so HR edits show up.
+(function () {
+    let tries = 0;
+    const t = setInterval(() => { if (_hrPayLoaded || ++tries > 120) { clearInterval(t); return; } loadHrPayRules(); }, 5000);
+    setInterval(() => { if (_hrPayLoaded) loadHrPayRules(); }, 10 * 60 * 1000);
+})();
 
 // Fixed monthly charges taken off an agent's statement.
 const SPECIAL_MONTHLY_CHARGES = {
-    'Jorge Castro': [{ label: 'Licensing fee paid to Amanda Montano', amount: 500, from: '2026-11' }]
+    // Amount follows the "Licensing fee" rule on Amanda's HR profile (no rule = no charge).
+    'Jorge Castro': [{ label: 'Licensing fee paid to Amanda Montano', get amount() { const r = SPECIAL_COMMISSION_RULES['Amanda Montano']; const f = r && (r.monthlyItems || []).find(i => i.label === 'Licensing fee'); return f ? f.amount : 0; }, from: '2026-11' }]
 };
 
 function _tsMonthLabelET(ts) {
@@ -9676,7 +9708,12 @@ function _csLedgerPanelsHtml(month) {
             <div style="${T}">Statement summary — expenses &amp; net ${sm.source === 'ai' ? '<span style="font-size:10px;background:#ede9fe;color:#6d28d9;border-radius:999px;padding:2px 8px;margin-left:6px;">✨ from statement</span>' : ''}</div>
             ${row('Gross commissions', money(sm.grossCommissions), { raw: sm.grossCommissions, color: '#059669' })}
             ${row('Royalty', money(sm.royalty), { raw: sm.royalty })}
-            ${(sm.expenses || []).map(e => row(esc(e.label), money(e.amount), { raw: e.amount })).join('')}
+            ${(sm.expenses || [])
+                // The statement lists Cash Payments Owed among the expenses AND
+                // the ledger keeps its itemized detail — render only the
+                // itemized row below so the same deduction never shows twice.
+                .filter(e => !(cash.length && /cash/i.test(e.label || '')))
+                .map(e => row(esc(e.label), money(e.amount), { raw: e.amount })).join('')}
             ${cash.length ? `<details style="border-bottom:1px solid #eef2f7;"><summary style="display:flex;justify-content:space-between;padding:7px 0;font-size:12.5px;cursor:pointer;list-style:none;">
                 <span>Cash payments owed <span style="color:#94a3b8;">(${cash.length} items — click for detail)</span></span><strong style="color:#dc2626;">${money(-Math.abs(cashTot))}</strong></summary>
                 ${cash.map(c => `<div style="display:flex;justify-content:space-between;padding:4px 0 4px 16px;font-size:11.5px;color:#475569;">

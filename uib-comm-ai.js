@@ -220,23 +220,83 @@
         s.documents = docs;
     }
 
-    // ── Agent pay from the app's own flat-fee calculator (same numbers as My Commissions) ──
+    // ── HR commission rules = source of truth for agent pay ──
+    // Read only the rule fields from HR (admins only; never SSNs or anything else).
+    var hrRules = null;
+    function loadHrRules() {
+        var A = window.UIBAuth || {};
+        return Promise.resolve(A.ensureFresh ? A.ensureFresh() : null).then(function () {
+            return fetch(A.SUPABASE_URL + '/rest/v1/hr_store?select=agent:value->>agentName,first:value->>firstName,last:value->>lastName,from:value->>commissionFrom,payType:value->>payType,rules:value->commissionRules&key=like.emp:*',
+                { headers: { apikey: A.SUPABASE_ANON, Authorization: 'Bearer ' + ((A.token && A.token()) || A.SUPABASE_ANON) } });
+        }).then(function (r) { return r.ok ? r.json() : []; }).then(function (rows) {
+            hrRules = {};
+            (rows || []).forEach(function (x) { var n = x.agent || ((x.first || '') + ' ' + (x.last || '')).trim(); if (n && Array.isArray(x.rules) && x.rules.length) hrRules[n] = { payType: x.payType, from: x.from || '', rules: x.rules }; });
+            return hrRules;
+        }).catch(function () { return (hrRules = {}); });
+    }
+    function txKind(t) {
+        t = String(t || '').toLowerCase();
+        if (/re-?write|renew a-?b/.test(t)) return 'Rewrite';
+        if (/requote/.test(t)) return 'Requote';
+        if (/renew/.test(t)) return 'Renewal';
+        if (/underwrit/.test(t)) return 'Underwriting';
+        if (/^new|new bus|\bnb\b/.test(t)) return 'New business';
+        if (/endors|change/.test(t)) return 'Endorsement';
+        return 'Other';
+    }
+    function lineHit(rule, lob) { var L = String(rule.line || 'All lines'); return L === 'All lines' || String(lob || '').toLowerCase().indexOf(L.toLowerCase().split(/[ /]/)[0]) !== -1; }
+    // Counts per transaction type for one agent+month: the app's own counters
+    // (Binder Book entries, AMS Renewals notes, cleared underwriting) when it has them,
+    // else the agent's rows on the uploaded carrier statements.
+    function countsFor(agent, m, stRows) {
+        var c = {};
+        try {
+            if (typeof _specialCommissionRows === 'function' && typeof SPECIAL_COMMISSION_RULES !== 'undefined' && SPECIAL_COMMISSION_RULES[agent]) {
+                var r = _specialCommissionRows(agent, m) || {};
+                (r.rows || []).forEach(function (x) { if (x.monthly) return; var k = txKind(x.label); c[k] = (c[k] || 0) + (+x.count || 0); });
+                if (Object.keys(c).length) return c;
+            }
+        } catch (e) {}
+        stRows.forEach(function (e) { var k = txKind(e.transaction); c[k] = (c[k] || 0) + 1; });
+        return c;
+    }
     function computePay(months) {
         var out = {};
-        try {
-            if (typeof SPECIAL_COMMISSION_RULES === 'undefined' || typeof _specialCommissionRows !== 'function') return out;
-            Object.keys(SPECIAL_COMMISSION_RULES).forEach(function (agent) {
-                var pay = { byMonth: {}, total: 0 };
-                (months || []).forEach(function (m) {
-                    if (typeof _specialRuleApplies === 'function' && !_specialRuleApplies(agent, m)) return;
-                    var r = _specialCommissionRows(agent, m) || {};
-                    pay.byMonth[m] = { lines: (r.rows || []).map(function (x) { return { type: x.label, count: x.count, rate: x.rate, perMonth: !!x.monthly, amount: r2(x.amount) }; }), total: r2(r.total) };
-                    pay.total += +r.total || 0;
+        if (!hrRules || typeof csGetCombined !== 'function') return out;
+        Object.keys(hrRules).forEach(function (agent) {
+            var rules = hrRules[agent].rules, pay = { payType: hrRules[agent].payType, rules: rules, byMonth: {}, total: 0 };
+            (months || []).forEach(function (m) {
+                // Same start month and monthly charges as the app's own pay (My Commissions, Agent Commissions).
+                var mk = typeof _monthLabelKey === 'function' ? _monthLabelKey(m) : '';
+                if (hrRules[agent].from && mk && mk < hrRules[agent].from) return;
+                var st = csGetCombined(m), rows = st ? (st.entries || []).filter(function (e) { return e.agentMatch === agent; }) : [];
+                var counts = countsFor(agent, m, rows), lines = [], tot = 0;
+                rules.forEach(function (r) {
+                    var v = +r.value || 0, tx = r.tx || 'All';
+                    // A more specific rule (a named line) takes its rows away from an "All lines" rule.
+                    var specific = rules.filter(function (o) { return o !== r && o.tx === tx && o.line && o.line !== 'All lines'; });
+                    var match = rows.filter(function (e) { return (tx === 'All' || txKind(e.transaction) === tx) && lineHit(r, e.lob) && !((r.line || 'All lines') === 'All lines' && specific.some(function (o) { return lineHit(o, e.lob); })); });
+                    var amt = 0, n = 0, base = '';
+                    if (r.type === 'Flat $ per month' || tx === 'Licensing fee') {
+                        n = 1; amt = v; base = '$' + v + ' per month';
+                    } else if (r.type === 'Flat $ per policy') {
+                        n = (r.line && r.line !== 'All lines') ? match.length : Math.max(0, (counts[tx] != null ? counts[tx] : match.length) - rows.filter(function (e) { return txKind(e.transaction) === tx && specific.some(function (o) { return lineHit(o, e.lob); }); }).length);
+                        amt = n * v; base = n + ' × $' + v;
+                    } else {
+                        var sum = match.reduce(function (a, e) { return a + (r.type === '% of premium' ? (+e.writtenPremium || +e.basePremium || 0) : (+e.commission || 0)); }, 0);
+                        n = match.length; amt = sum * v / 100; base = v + '% of $' + r2(sum) + (r.type === '% of premium' ? ' premium' : ' agency commission') + (n ? '' : ' (no matching statement rows)');
+                    }
+                    amt = r2(amt); tot += amt;
+                    lines.push({ rule: tx + ' · ' + (r.line || 'All lines') + ' · ' + r.type + ' ' + v, count: n, calc: base, amount: amt });
                 });
-                pay.total = r2(pay.total);
-                if (Object.keys(pay.byMonth).length) out[agent] = pay;
+                if (typeof _monthlyChargesFor === 'function') (_monthlyChargesFor(agent, m) || []).forEach(function (c) {
+                    var a = r2(+c.amount || 0); if (!a) return;
+                    tot -= a; lines.push({ rule: 'Monthly charge · ' + c.label, count: 1, calc: '−$' + a, amount: -a });
+                });
+                if (tot || rows.length || Object.keys(counts).length) { pay.byMonth[m] = { lines: lines, total: r2(tot) }; pay.total += tot; }
             });
-        } catch (e) { /* pay is optional */ }
+            pay.total = r2(pay.total); out[agent] = pay;
+        });
         return out;
     }
 
@@ -247,7 +307,8 @@
         '- agency / agents: totals of every calculated statement line by agent, month, carrier, line of business and transaction type. commission = agency commission dollars; premium = written premium; avgRatePct = commission ÷ premium × 100. "Unassigned (house)" = lines not credited to any agent.',
         '- lines: EVERY calculated statement line, as rows in lineColumns order. creditedTo = the agent the line currently counts for ("" = unassigned). bookAgent = whose Binder Book client it is; bookMatch = "policy" (the policy number is on that agent\'s Binder Book entry: reliable) or "name" (only the client name and carrier match: possible, needs checking).',
         '- unclaimedByAgent: per agent, unassigned lines that are their Binder Book clients. disputedByAgent: lines credited to someone else that are their Binder Book clients.',
-        '- payouts: the Agent Commissions dashboard per month — earned (commission on the agent\'s lines), agentPct, agentCommission (what the agent is paid). An agent with rule "flat fees" is paid flatFees that month (its count × rate lines are in agentPay), not a %; monthlyCharges (e.g. a licensing fee) has already been taken off agentCommission. rules: the agency default agent % and agents with their own %. Quote these numbers; do not recompute them another way.',
+        '- payouts: the Agent Commissions dashboard on this screen, per month — earned (commission on the agent\'s lines), agentPct (from the Agency Profile Commission Rules, the same ones the AMS uses), agentCommission (what the dashboard pays the agent). An agent with rule "flat fees" is paid flatFees that month from the flat $ rules on their HR profile, not a %; monthlyCharges (e.g. a licensing fee) has already been taken off agentCommission. rules: the agency default agent % and agents with their own %. Quote these numbers; do not recompute them another way.',
+        '- If payouts and agentPay give an agent different pay for a month (e.g. a % rule on the HR profile but a different % in the Agency Profile), show both figures and say the HR profile and the Agency Profile rules disagree; do not silently pick one.',
         '- documents: per month, statement files uploaded on the Documents page (documentsPage) and on each agent\'s month (agentFiles); calculated = whether that month has calculated lines. Files are read into lines with the ✨ AI button on the month. If a month has files but calculated is false, say its lines are not calculated yet and to use ✨ AI on that month. documents is null if the file list could not be loaded.',
         '- omittedMonths: months left out of lines because there were too many; say so if a question needs them.',
         'Crediting lines to an agent ("add these commissions to her statement"):',
@@ -264,7 +325,7 @@
         '- Flag useful things: months with zero activity, sudden drops, low commission rates, carriers concentrated in one agent, a large unassigned amount, agents\' clients that are unassigned or credited to someone else.',
         '- If the data does not contain what is asked (e.g. a month that was not uploaded), say so and say which upload would answer it.',
         '- For a "full report", include: agency totals, ranking of agents, month-by-month trend, top carriers, top lines, and 3 recommended actions.',
-        '- "agentPay" is each flat-fee agent\'s pay already calculated by the app (count × rate per type, e.g. New business $15, Rewrite $10, cleared Underwriting $10, Renewal $5). When asked what such an agent earned or is owed, use agentPay exactly and show the count × rate lines. Never invent a rate.',
+        '- "agentPay" is each agent\'s pay already calculated from the commission rules on their HR profile (the source of truth). Each month lists every rule with its calculation (e.g. "12 × $15", "85% of $1,200 agency commission", "$500 per month") and amount; a "Monthly charge" line (e.g. a licensing fee) has been taken off the total. Months before the HR profile\'s "Rules apply from" month are left out. When asked what an agent earned or is owed, use agentPay exactly, show those lines, and state what the agency keeps (agency commission − agent pay). Never invent a rate. If a % rule shows "no matching statement rows", say that statement data is needed for it.',
         '- Be concise. No preamble.'
     ].join('\n');
 
@@ -391,8 +452,13 @@
         d.innerHTML = html; box.appendChild(d); box.scrollTop = box.scrollHeight; return d;
     }
 
+    // The snapshot is (re)built on open and after an apply; the HR pay rules and
+    // the uploaded-file list are read fresh alongside it.
     function ready() {
-        if (!snap) { snap = buildSnapshot(); docsPromise = loadDocuments(); }
+        if (!snap) {
+            var built = snap = buildSnapshot();
+            docsPromise = Promise.all([loadDocuments(), loadHrRules()]).then(function (r) { built.agentPay = computePay(built.months); return r[0]; });
+        }
         var s = snap;
         return Promise.resolve(docsPromise).then(function (docs) { attachDocuments(s, docs); return s; });
     }
@@ -450,7 +516,8 @@
         el.textContent = 'Reading ' + s.months.length + ' month(s) (' + s.months[0] + ' – ' + s.months[s.months.length - 1] + '), ' +
             s.lines.length + ' statement lines, ' + n + ' agent group(s), ' + money(s.agency.commission) + ' total commission' +
             (files === null ? '.' : ', ' + files + ' uploaded statement file' + (files === 1 ? '' : 's') + '.') +
-            (s.omittedMonths.length ? ' Oldest months left out: ' + s.omittedMonths.join(', ') + '.' : '');
+            (s.omittedMonths.length ? ' Oldest months left out: ' + s.omittedMonths.join(', ') + '.' : '') +
+            (s.agentPay && Object.keys(s.agentPay).length ? ' HR pay rules loaded for ' + Object.keys(s.agentPay).length + ' agent(s).' : '');
     }
     function open() {
         snap = null; history = []; pendingNote = ''; proposals = {};
@@ -481,6 +548,6 @@
         send: function () { var i = $('commAnIn'); var q = i.value.trim(); i.value = ''; ask(q); },
         apply: apply,
         toggleAll: function (cid, on) { var c = $(cid); if (c) Array.prototype.forEach.call(c.querySelectorAll('td input[type=checkbox]'), function (b) { if (!b.disabled) b.checked = on; }); },
-        snapshot: buildSnapshot
+        snapshot: buildSnapshot, _loadRules: loadHrRules, _pay: computePay
     };
 })();
