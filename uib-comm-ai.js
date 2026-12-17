@@ -267,6 +267,7 @@
         '- If the data does not contain what is asked (e.g. a month that was not uploaded), say so and say which upload would answer it.',
         '- For a "full report", include: agency totals, ranking of agents, month-by-month trend, top carriers, top lines, and 3 recommended actions.',
         '- When asked what an agent earned or is owed, use payouts exactly: show the breakdown rows and agentCommission, and state what the agency keeps (agency commission − agent pay). Never invent a rate or recompute pay another way. If an agent is on Agency Profile rules, say they have no commission rules on their HR profile for that month. A % rule with count 0 had no matching statement lines that month.',
+        '- You cannot read PDFs or build statements yourself in this answer. If asked to process a month or produce an agent\'s statement, tell the user to type exactly "Run <Month> commissions" or "Make <Agent>\'s <Month> statement" — the app does those.',
         '- Be concise. No preamble.'
     ].join('\n');
 
@@ -619,41 +620,68 @@
             '<button id="commAnSave' + i + '" onclick="UIBCommAI.save(' + i + ')" style="background:#15803d;color:#fff;border:none;border-radius:8px;padding:7px 14px;font-weight:700;font-size:12.5px;cursor:pointer;">💾 Save statement</button></div>';
     }
     function processFiles(note) {
-        var batch = pdfs.splice(0); showFiles(); busy = true;
+        var batch = pdfs.splice(0); showFiles();
         say('user', '📎 ' + batch.map(function (p) { return esc(p.name); }).join(', ') + (note ? '\n' + esc(note) : ''));
-        var chain = Promise.resolve();
-        batch.forEach(function (pdf) {
-            chain = chain.then(function () {
-                var wait = say('assistant', '<i>Reading ' + esc(pdf.name) + ' line by line and looking up every client in the AMS…</i>');
-                return readStatement(pdf).then(function (st) {
-                    if (!st.transactions.length) { wait.innerHTML = '⚠️ I could not find commission lines in ' + esc(pdf.name) + '. Is it a carrier commission statement?'; return; }
-                    st._pdf = pdf; results.push(st); wait.innerHTML = cardHtml(st, results.length - 1);
-                }, function (e) { wait.innerHTML = '⚠️ ' + esc(pdf.name) + ': ' + esc(e.message || e); });
-            });
-        });
-        chain.then(function () { busy = false; });
+        return runBatch(batch, {});
     }
-    function save(i) {
-        var st = results[i], btn = $('commAnSave' + i); if (!st || st._saved || typeof claudeAdminApplyStatement !== 'function') return;
-        if (st._check && st._check.status === 'off' && !confirm('The lines do not add up to the total printed on this statement (off by ' + money(st._check.diff) + ').\n\nSave it anyway?')) return;
-        st.statementMonth = ($('commAnMonth' + i) || {}).value || st.statementMonth;
-        // Same carrier already saved for that month (e.g. an earlier, wrong read)? Replace it rather than count it twice.
+    // Read a batch of statements, three at a time. opts.month fixes the commission month;
+    // opts.filed = the PDFs are already in Documents, so saving does not file them again.
+    function runBatch(batch, opts) {
+        busy = true; var first = results.length, next = 0;
+        var slots = batch.map(function (pdf) { return say('assistant', '<i>Reading ' + esc(pdf.name) + ' line by line and looking up every client in the AMS…</i>'); });
+        function worker() {
+            var n = next++; if (n >= batch.length) return Promise.resolve();
+            var pdf = batch[n], wait = slots[n];
+            return readStatement(pdf).then(function (st) {
+                if (!st.transactions.length) { wait.innerHTML = '⚠️ I could not find commission lines in ' + esc(pdf.name) + '. Is it a carrier commission statement?'; return; }
+                if (opts.month) st.statementMonth = opts.month;
+                st._pdf = opts.filed ? null : pdf; results.push(st); wait.innerHTML = cardHtml(st, results.length - 1);
+            }, function (e) { wait.innerHTML = '⚠️ ' + esc(pdf.name) + ': ' + esc(e.message || e); }).then(worker);
+        }
+        return Promise.all([worker(), worker(), worker()]).then(function () {
+            busy = false;
+            var got = results.slice(first), ok = got.filter(function (s) { return s._check.status !== 'off' && !s._truncated; });
+            if (got.length > 1) {
+                var gross = got.reduce(function (t, s) { return t + s._check.sum; }, 0);
+                say('assistant', '<b>' + got.length + ' statements read</b> · ' + got.reduce(function (t, s) { return t + s.transactions.length; }, 0) + ' lines · ' + money(gross) + ' total commission. ' +
+                    (ok.length === got.length ? 'Every one adds up to its printed total (or prints none).' : '<span style="color:#b91c1c;font-weight:700;">' + (got.length - ok.length) + ' did not add up — check those before saving.</span>') +
+                    '<div style="margin-top:8px;"><button onclick="UIBCommAI.saveAll(' + first + ',this)" style="background:#15803d;color:#fff;border:none;border-radius:8px;padding:7px 14px;font-weight:700;font-size:12.5px;cursor:pointer;">💾 Save all ' + ok.length + ' that add up</button></div>');
+            }
+            return got;
+        });
+    }
+    function dupKeys(st) {
         try {
             var word = function (c) { return (String(c || '').toLowerCase().match(/[a-z]{3,}/) || [''])[0]; }, w = word(st.carrier);
-            var dup = Object.keys(commissionStatements || {}).filter(function (k) { var o = commissionStatements[k] || {}; return csMonthOf(k) === st.statementMonth && w && word(o.carrier || (o.sheetName || '').replace(/^AI:\s*/, '')) === w; });
-            if (dup.length) {
-                if (confirm(st.statementMonth + ' already has a saved ' + st.carrier + ' statement:\n\n' + dup.join('\n') + '\n\nOK = replace it with this one (recommended, so nothing is counted twice).\nCancel = keep both.')) dup.forEach(function (k) { delete commissionStatements[k]; });
-            }
-        } catch (e) {}
+            return Object.keys(commissionStatements || {}).filter(function (k) { var o = commissionStatements[k] || {}; return csMonthOf(k) === st.statementMonth && w && word(o.carrier || (o.sheetName || '').replace(/^AI:\s*/, '')) === w; });
+        } catch (e) { return []; }
+    }
+    function save(i, quiet) {
+        var st = results[i], btn = $('commAnSave' + i); if (!st || st._saved || typeof claudeAdminApplyStatement !== 'function') return Promise.resolve(false);
+        if (st._check && st._check.status === 'off' && (quiet || !confirm('The lines do not add up to the total printed on this statement (off by ' + money(st._check.diff) + ').\n\nSave it anyway?'))) return Promise.resolve(false);
+        st.statementMonth = ($('commAnMonth' + i) || {}).value || st.statementMonth;
+        // Same carrier already saved for that month (e.g. an earlier, wrong read)? Replace it rather than count it twice.
+        var dup = dupKeys(st);
+        if (dup.length && (quiet || confirm(st.statementMonth + ' already has a saved ' + st.carrier + ' statement:\n\n' + dup.join('\n') + '\n\nOK = replace it with this one (recommended, so nothing is counted twice).\nCancel = keep both.'))) dup.forEach(function (k) { delete commissionStatements[k]; });
         if (btn) { btn.disabled = true; btn.textContent = 'Saving…'; }
         // Agency statement: the month picked here decides where it goes, never an agent's tile.
-        var keepM = csUploadTargetMonth, keepA = csUploadTargetAgent; csUploadTargetMonth = null; csUploadTargetAgent = null;
-        _claudeAdminLastPdfs = [st._pdf];
+        var keepM = csUploadTargetMonth, keepA = csUploadTargetAgent, keepAlert = window.alert; csUploadTargetMonth = null; csUploadTargetAgent = null;
+        _claudeAdminLastPdfs = st._pdf ? [st._pdf] : [];
+        if (quiet) window.alert = function () {};
         var copy = JSON.parse(JSON.stringify(st, function (k, v) { return k === '_pdf' ? undefined : v; }));
-        Promise.resolve(claudeAdminApplyStatement(copy)).then(function () {
-            st._saved = true; snap = null; if (btn) { btn.textContent = '✓ Saved to ' + st.statementMonth; btn.style.background = '#64748b'; }
-        }, function (e) { if (btn) { btn.disabled = false; btn.textContent = '💾 Save statement'; } alert('Could not save: ' + (e.message || e)); })
-            .then(function () { csUploadTargetMonth = keepM; csUploadTargetAgent = keepA; _claudeAdminLastPdfs = []; });
+        return Promise.resolve(claudeAdminApplyStatement(copy)).then(function () {
+            st._saved = true; snap = null; if (btn) { btn.textContent = '✓ Saved to ' + st.statementMonth; btn.style.background = '#64748b'; } return true;
+        }, function (e) { if (btn) { btn.disabled = false; btn.textContent = '💾 Save statement'; } if (!quiet) keepAlert('Could not save: ' + (e.message || e)); return false; })
+            .then(function (r) { window.alert = keepAlert; csUploadTargetMonth = keepM; csUploadTargetAgent = keepA; _claudeAdminLastPdfs = []; return r; });
+    }
+    function saveAll(first, btn) {
+        var idx = []; for (var i = first; i < results.length; i++) if (!results[i]._saved && results[i]._check.status !== 'off' && !results[i]._truncated) idx.push(i);
+        var dups = idx.filter(function (i) { results[i].statementMonth = ($('commAnMonth' + i) || {}).value || results[i].statementMonth; return dupKeys(results[i]).length; });
+        if (dups.length && !confirm(dups.length + ' of these carriers already have a saved statement for that month. They will be REPLACED with these new ones so nothing is counted twice.\n\nContinue?')) return;
+        if (btn) { btn.disabled = true; btn.textContent = 'Saving…'; }
+        var done = 0, chain = Promise.resolve();
+        idx.forEach(function (i) { chain = chain.then(function () { return save(i, true); }).then(function (r) { if (r) done++; }); });
+        chain.then(function () { if (btn) { btn.textContent = '✓ Saved ' + done + ' of ' + idx.length; btn.style.background = '#64748b'; } });
     }
 
     function mount() {
@@ -687,7 +715,8 @@
     function hello() {
         say('assistant', 'Hi! Drop this month\'s carrier statements here and I\'ll read them, check the totals and give every line to the original agent from the AMS. ' +
             'Or ask me anything about the saved statements: I can see every statement line, whose Binder Book client each one is, each agent\'s pay and the uploaded statement files. ' +
-            'I can find an agent\'s clients that are unassigned and propose crediting them; you review and apply.');
+            'I can find an agent\'s clients that are unassigned and propose crediting them; you review and apply.' +
+            '<div style="margin-top:6px;color:#475569;">You can also type: <b>Run November commissions</b> (I read the PDFs already filed under Documents) or <b>Make Jorge\'s November statement</b> (royalty, expenses, cash owed and net, ready to print).</div>');
     }
     function open() {
         mount(); var b = $('commAnBox'); if (!b) return;
@@ -699,15 +728,20 @@
         var i = $('commAnIn'), q = (i.value || '').trim(); if (busy) return;
         if (pdfs.length) { i.value = ''; processFiles(q); return; }
         if (!q) return; i.value = '';
+        // "Run November commissions" / "Make Jorge's November statement" are done by the app itself.
+        if (window.UIBCommStmt && UIBCommStmt.handle(q, { say: say, esc: esc, money: money, runBatch: runBatch, busy: function () { return busy; } })) return;
         ask(q);
     }
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', mount); else mount();
     window.UIBCommAI = {
         open: open, mount: mount,
+        // Keep the one chat box (and its conversation) right under the month tiles as the layout is redrawn.
+        park: function () { var b = $('commAnBox'), h = $('commAnHost'); if (b && h && b.parentNode !== h) h.appendChild(b); },
+        place: function () { mount(); var b = $('commAnBox'), sl = $('commAnSlot'); if (b && sl) sl.appendChild(b); },
         close: function () {},
         reset: function () { history = []; snap = null; pendingNote = ''; proposals = {}; pdfs = []; results = []; showFiles(); var m = $('commAnMsgs'); if (m) { m.innerHTML = ''; hello(); } },
         quick: function (i) { ask(QUICK[i][1]); },
-        send: send, save: save,
+        send: send, save: function (i) { save(i); }, saveAll: saveAll,
         removeFile: function (i) { pdfs.splice(i, 1); showFiles(); },
         apply: apply,
         toggleAll: function (cid, on) { var c = $(cid); if (c) Array.prototype.forEach.call(c.querySelectorAll('td input[type=checkbox]'), function (b) { if (!b.disabled) b.checked = on; }); },
