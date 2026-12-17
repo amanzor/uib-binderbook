@@ -27,7 +27,7 @@ const _SB_HEADERS = {
 //  the new file. APP_BUILD must be a monotonically increasing integer
 //  (yyyymmdd, plus a trailing digit if you ship twice in a day).
 // ============================================================
-const APP_BUILD = 202612170;
+const APP_BUILD = 202612171;
 
 let _appOutdated = false;
 // Check for a newer published build as soon as any page opens, so a phone
@@ -8940,7 +8940,81 @@ After a brief 2-3 sentence summary, output ONE \`\`\`json block PER CARRIER (as 
 }
 \`\`\`
 
-"disbursements" are payments the statement shows as already PAID OUT to ${a} (a disbursement, payout, draw or payment-to-agent line). Use [] when the statement shows none — do not invent one, and do not count expenses or cash sweeps as disbursements.`;
+"disbursements" are payments the statement shows as already PAID OUT to ${a} (a disbursement, payout, draw or payment-to-agent line). Use [] when the statement shows none — do not invent one, and do not count expenses or cash sweeps as disbursements.
+
+6. ALWAYS output one more \`\`\`json block saying what kind of document this PDF is:
+
+\`\`\`json
+{ "type": "statementKind", "kind": "agent" | "carrier", "reason": "one short sentence" }
+\`\`\`
+
+"agent": a statement prepared BY THE AGENCY for one agent (it names the agent, e.g. "Agent: ${a}", and lists only that agent's clients, often grouped by carrier with royalty/expenses).
+"carrier": a statement issued BY AN INSURANCE CARRIER to the agency (carrier letterhead, agency or producer code, "Producer Statement", "Agent Commission Summary", "Direct Billing Statement", MVR report, several writing agents) — it covers the whole agency's clients, not one agent's. Decide from the document itself, not from these instructions.`;
+}
+
+// ── Safeguard: carrier statements must not be credited to one agent ──
+// The Agent Statement AI credits every line to the agent whose month it was
+// opened from. That is right for a statement the agency prepared for that
+// agent, and wrong for a carrier's agency-wide statement, where the same
+// lines belong to several agents. Two independent checks: what the model
+// says the PDF is, and which lines the Binder Book books under another agent.
+const _AGENT_AI_ALIASES = { 'eduardo': 'jorge castro' };   // book name -> agent of record
+function _agentAiNormAgent(n) { const s = String(n || '').trim().toLowerCase(); return _AGENT_AI_ALIASES[s] || s; }
+function _agentAiDigits(s) { return String(s || '').replace(/\D/g, ''); }
+function _agentAiNameKey(s) { return String(s || '').toUpperCase().replace(/[^A-Z ]/g, ' ').split(/\s+/).filter(Boolean).sort().join(' '); }
+function _agentAiFindConflicts(statements, agent) {
+    const book = (typeof allData !== 'undefined' && Array.isArray(allData)) ? allData : [];
+    const byPol = {}, byName = {};
+    book.forEach(e => {
+        if (!e || !e.agent) return;
+        const d = _agentAiDigits(e.policyNumber); if (d.length >= 8 && !byPol[d]) byPol[d] = e;
+        const k = _agentAiNameKey(e.customerName); if (k && !byName[k]) byName[k] = e;
+    });
+    const me = _agentAiNormAgent(agent), out = [];
+    statements.forEach(st => (st.transactions || []).forEach(t => {
+        const d = _agentAiDigits(t.policyNumber);
+        let hit = null;
+        if (window.UIBCommMatch) { const r = UIBCommMatch.lookup(t.customerName || '', t.policyNumber || ''); if (r.agent) hit = { agent: r.agent }; }
+        else hit = (d.length >= 8 && byPol[d]) || byName[_agentAiNameKey(t.customerName)];
+        if (hit && _agentAiNormAgent(hit.agent) !== me)
+            out.push({ client: t.customerName || '', policy: t.policyNumber || '', carrier: st.carrier || '', owner: hit.agent, amount: parseFloat(t.commissionAmount) || 0 });
+    }));
+    return out;
+}
+function _agentAiBuildGuard(texts, statements, agent) {
+    const carrierFiles = [];
+    (texts || []).forEach(t => {
+        if (!t) return;
+        const re = /```json\s*([\s\S]*?)(?:```|$)/g; let m;
+        while ((m = re.exec(t.text)) !== null) {
+            try { const o = JSON.parse(m[1].trim()); if (o && o.type === 'statementKind' && String(o.kind).toLowerCase() === 'carrier') { carrierFiles.push({ name: t.name, reason: String(o.reason || '') }); break; } } catch (e) { /* not this block */ }
+        }
+    });
+    const conflicts = _agentAiFindConflicts(statements, agent);
+    const lines = statements.reduce((n, st) => n + (st.transactions || []).length, 0);
+    const blocking = carrierFiles.length > 0 || conflicts.length >= Math.max(3, Math.ceil(lines * 0.15));
+    return { carrierFiles, conflicts, lines, blocking, cleared: false };
+}
+function agentAiGuardOverride() {
+    const g = _agentAi.guard; if (!g) return;
+    if (!confirm(`Credit ALL ${g.lines} transactions to ${_agentAi.agent}?\n\n` +
+        (g.conflicts.length ? `${g.conflicts.length} of them are booked under another agent in the Binder Book.\n\n` : '') +
+        'Only continue if these statements were prepared for this one agent.')) return;
+    g.cleared = true;
+    if (window.UIBAudit) UIBAudit.log('agent_statement_guard_overridden', _agentAi.agent, { month: _agentAi.month, lines: g.lines, conflicts: g.conflicts.length, carrierFiles: g.carrierFiles.map(f => f.name) });
+    agentAiRenderResults('', false);
+}
+// Hand the same PDFs to the agency processor, which matches each line to its own agent.
+function agentAiSendToAgency() {
+    const pdfs = _agentAi.pdfs.slice(), month = _agentAi.month;
+    closeAgentAiModal();
+    csUploadTargetAgent = null; csUploadTargetMonth = month;
+    showMonthlyDocuments();
+    pdfs.forEach(p => _claudeAdminPendingPdfs.push({ name: p.name, base64: p.base64 }));
+    claudeAdminRefreshPreview();
+    const box = document.getElementById('claudeAdminSection');
+    if (box) box.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    if (typeof claudeShowToast === 'function') claudeShowToast('📅 Attached to the agency Commission Processor for ' + month + ' — press Process.', 'info');
 }
 
 async function agentAiProcess() {
@@ -9003,6 +9077,7 @@ async function agentAiProcess() {
             };
         });
         _agentAi.statements = statements;
+        _agentAi.guard = _agentAiBuildGuard(texts, statements, _agentAi.agent);
         agentAiRenderResults(text, false);   // each statement carries its own cut-off flag
     } catch (err) {
         if (res) res.innerHTML = `<p style="color:#dc2626;font-size:13px;">❌ ${_claudeEsc(err.message)}</p>`;
@@ -9043,7 +9118,29 @@ function agentAiRenderResults(replyText, truncated) {
         res.innerHTML = summaryHtml + `<div style="font-size:13px;color:var(--gray-600);">${claudeRenderMarkdown(replyText || 'No statements were recognized in those PDFs.')}</div>`;
         return;
     }
-    let html = summaryHtml;
+    const g = _agentAi.guard;
+    const locked = !!(g && g.blocking && !g.cleared);
+    let guardHtml = '';
+    if (g && (g.carrierFiles.length || g.conflicts.length)) {
+        const money = n => (Number(n) < 0 ? '-$' : '$') + Math.abs(Number(n) || 0).toFixed(2);
+        const agentN = _claudeEsc(_agentAi.agent);
+        guardHtml = `<div style="background:${g.blocking ? '#fef2f2' : '#fffbeb'};border:1.5px solid ${g.blocking ? '#fecaca' : '#fde68a'};border-radius:10px;padding:12px;margin-bottom:10px;">
+            <div style="font-weight:800;color:${g.blocking ? '#b91c1c' : '#92400e'};font-size:14px;">${g.blocking ? '⛔ These do not look like ' + agentN + "'s own statements" : '⚠️ Check these lines before saving'}</div>
+            ${g.carrierFiles.length ? `<div style="font-size:12.5px;color:#374151;margin-top:6px;"><strong>Carrier (agency-wide) statement${g.carrierFiles.length > 1 ? 's' : ''}:</strong> ${g.carrierFiles.map(f => _claudeEsc(f.name)).join(', ')}. A carrier statement lists every agent's clients — saving here would credit all of them to ${agentN}.</div>` : ''}
+            ${g.conflicts.length ? `<div style="font-size:12.5px;color:#374151;margin-top:6px;"><strong>${g.conflicts.length} of ${g.lines} lines are booked under another agent</strong> in the Binder Book:</div>
+            <div style="overflow:auto;max-height:150px;margin-top:4px;border:1px solid #e5e7eb;border-radius:8px;background:#fff;">
+            <table style="width:100%;border-collapse:collapse;font-size:12px;">
+                ${g.conflicts.slice(0, 40).map(c => `<tr style="border-top:1px solid #f3f4f6;"><td style="padding:3px 8px;">${_claudeEsc(c.client)}</td><td style="padding:3px 8px;font-family:monospace;">${_claudeEsc(c.policy)}</td><td style="padding:3px 8px;">${_claudeEsc(c.carrier)}</td><td style="padding:3px 8px;font-weight:700;color:#b91c1c;">${_claudeEsc(c.owner)}</td><td style="padding:3px 8px;text-align:right;">${money(c.amount)}</td></tr>`).join('')}
+            </table></div>` : ''}
+            ${g.blocking ? `<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px;align-items:center;">
+                <button onclick="agentAiSendToAgency()" style="background:linear-gradient(135deg,#1d4ed8,#3b82f6);color:#fff;border:none;padding:8px 14px;border-radius:8px;cursor:pointer;font-weight:700;font-size:13px;">➡ Process as agency statements (match each agent)</button>
+                ${g.cleared ? `<span style="font-size:12px;color:#b45309;font-weight:700;">Override on — every line will be credited to ${agentN}.</span>`
+                    : `<button onclick="agentAiGuardOverride()" style="background:#fff;color:#b91c1c;border:1px solid #fecaca;padding:8px 14px;border-radius:8px;cursor:pointer;font-weight:700;font-size:12.5px;">Credit all to ${agentN} anyway…</button>
+                       <span style="font-size:12px;color:#6b7280;">Saving is locked until you choose.</span>`}
+            </div>` : ''}
+        </div>`;
+    }
+    let html = guardHtml + summaryHtml;
     stmts.forEach((stmt, idx) => {
         const n = (stmt.transactions || []).length;
         const gross = stmt.totalGrossCommission || (stmt.agentTotals[_agentAi.agent] || {}).totalCommission || 0;
@@ -9054,8 +9151,8 @@ function agentAiRenderResults(replyText, truncated) {
                     <div style="font-size:12px;color:#6b7280;">${n} transactions · all credited to ${_claudeEsc(_agentAi.agent)} · Gross: $${(gross || 0).toFixed(2)}</div>
                     ${stmt._truncated || truncated ? '<div style="font-size:12px;color:#b45309;font-weight:700;">⚠️ The response was cut off — verify against the PDF before saving.</div>' : ''}
                 </div>
-                <button id="agentAiSave_${idx}" onclick="agentAiApply(${idx})"
-                    style="background:linear-gradient(135deg,#16a34a,#22c55e);color:#fff;border:none;padding:8px 14px;border-radius:8px;cursor:pointer;font-weight:700;font-size:13px;">💾 Save ${_claudeEsc(stmt.carrier || '')}</button>
+                <button id="agentAiSave_${idx}" onclick="agentAiApply(${idx})" ${locked ? 'disabled title="Locked: choose how to handle these statements in the warning above"' : ''}
+                    style="background:${locked ? '#9ca3af' : 'linear-gradient(135deg,#16a34a,#22c55e)'};color:#fff;border:none;padding:8px 14px;border-radius:8px;cursor:${locked ? 'not-allowed' : 'pointer'};font-weight:700;font-size:13px;">${locked ? '🔒' : '💾'} Save ${_claudeEsc(stmt.carrier || '')}</button>
             </div>
             <div style="overflow:auto;max-height:220px;border:1px solid var(--gray-200);border-radius:8px;">
             <table style="width:100%;border-collapse:collapse;font-size:12px;">
@@ -9075,6 +9172,10 @@ function agentAiRenderResults(replyText, truncated) {
 async function agentAiApply(idx) {
     const stmt = _agentAi.statements[idx];
     if (!stmt) return;
+    if (_agentAi.guard && _agentAi.guard.blocking && !_agentAi.guard.cleared) {
+        alert('Saving is locked: these look like carrier (agency-wide) statements or include other agents\' clients. Choose an option in the warning at the top.');
+        return;
+    }
     const btn = document.getElementById('agentAiSave_' + idx);
     if (btn) { btn.disabled = true; btn.textContent = 'Saving…'; }
     // claudeAdminApplyStatement reads these to pick the month and to file the
@@ -14212,6 +14313,7 @@ GUIDELINES:
 - Be precise. This is financial reconciliation work.
 - Match transactions by policy number FIRST (highest confidence), then by customer name.
 - If a customer name has multiple matches, prefer the entry with the matching carrier.
+- For commission statements the APP assigns the agent after you answer, from the UIB-AMS agent on record: your job is to read every line exactly (client name, policy number, type, premium, commission, credit or debit). Do not drop a line because you cannot match it.
 - Mark match confidence honestly: "high" (policy# exact match), "medium" (customer name + carrier match), "low" (customer name only), "none" (no match found).
 - Be ready to explain your reasoning.`;
 
@@ -14313,6 +14415,9 @@ async function claudeAdminSendMessage() {
         _claudeAdminMessages.push({ role: 'assistant', content: replyText });
 
         const statements = pdfsAttached ? claudeAdminParseAllStatements(replyText) : [];
+        // The AI reads the statement; the agent on every line is assigned here
+        // from the AMS agent on record (then the Binder Book) — see uib-comm-match.js.
+        if (window.UIBCommMatch) statements.forEach(st => UIBCommMatch.assign(st));
 
         if (statements.length > 0) {
             const msg = claudeAdminAddMessage('assistant', '');

@@ -274,7 +274,7 @@
                 rules.forEach(function (r) {
                     var v = +r.value || 0, tx = r.tx || 'All';
                     // A more specific rule (a named line) takes its rows away from an "All lines" rule.
-                    var specific = rules.filter(function (o) { return o !== r && o.tx === tx && o.line && o.line !== 'All lines'; });
+                    var specific = rules.filter(function (o) { return o !== r && (o.tx === tx || o.tx === 'All') && o.line && o.line !== 'All lines'; });
                     var match = rows.filter(function (e) { return (tx === 'All' || txKind(e.transaction) === tx) && lineHit(r, e.lob) && !((r.line || 'All lines') === 'All lines' && specific.some(function (o) { return lineHit(o, e.lob); })); });
                     var amt = 0, n = 0, base = '';
                     if (r.type === 'Flat $ per month' || tx === 'Licensing fee') {
