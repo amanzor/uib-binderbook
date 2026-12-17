@@ -232,6 +232,21 @@
         });
         return out;
     }
+    // The same figures keyed by agent, for "Calculate <Month> commissions for
+    // all agents" and an agent's commission (uib-comm-stmt.js): byMonth[m] =
+    // { rule, lines: [{rule, count, calc, amount}], total }.
+    function payByAgent(months) {
+        var out = {}, payouts = buildPayouts(months || []);
+        Object.keys(payouts).forEach(function (m) {
+            payouts[m].forEach(function (p) {
+                if (p.agent === 'Unassigned') return;
+                var a = out[p.agent] || (out[p.agent] = { byMonth: {}, total: 0 });
+                a.byMonth[m] = { rule: p.ruleSource === SOURCE.hr ? 'HR pay rules' : p.ruleSource, lines: p.breakdown, total: p.agentCommission };
+                a.total = r2(a.total + p.agentCommission);
+            });
+        });
+        return out;
+    }
     // The HR rules are loaded by app.js on sign-in and every 10 minutes; load
     // them now only if that has not happened yet.
     function loadHrRules() {
@@ -267,7 +282,7 @@
         '- If the data does not contain what is asked (e.g. a month that was not uploaded), say so and say which upload would answer it.',
         '- For a "full report", include: agency totals, ranking of agents, month-by-month trend, top carriers, top lines, and 3 recommended actions.',
         '- When asked what an agent earned or is owed, use payouts exactly: show the breakdown rows and agentCommission, and state what the agency keeps (agency commission − agent pay). Never invent a rate or recompute pay another way. If an agent is on Agency Profile rules, say they have no commission rules on their HR profile for that month. A % rule with count 0 had no matching statement lines that month.',
-        '- You cannot read PDFs or build statements yourself in this answer. If asked to process a month or produce an agent\'s statement, tell the user to type exactly "Run <Month> commissions" or "Make <Agent>\'s <Month> statement" — the app does those.',
+        '- You cannot read PDFs or build statements yourself in this answer. If asked to process a month or produce an agent\'s statement, tell the user to type exactly "Run <Month> commissions", "Calculate <Month> commissions for all agents" or "Make <Agent>\'s <Month> statement" — the app does those.',
         '- Be concise. No preamble.'
     ].join('\n');
 
@@ -681,7 +696,12 @@
         if (btn) { btn.disabled = true; btn.textContent = 'Saving…'; }
         var done = 0, chain = Promise.resolve();
         idx.forEach(function (i) { chain = chain.then(function () { return save(i, true); }).then(function (r) { if (r) done++; }); });
-        chain.then(function () { if (btn) { btn.textContent = '✓ Saved ' + done + ' of ' + idx.length; btn.style.background = '#64748b'; } });
+        chain.then(function () {
+            if (btn) { btn.textContent = '✓ Saved ' + done + ' of ' + idx.length; btn.style.background = '#64748b'; }
+            // Straight on to every agent's commission for that month, each under their own pay rules.
+            var m = idx.length && results[idx[0]].statementMonth;
+            if (done && m && window.UIBCommStmt && UIBCommStmt.all) UIBCommStmt.all(m, { say: say, esc: esc, money: money, runBatch: runBatch, busy: function () { return busy; } });
+        });
     }
 
     function mount() {
@@ -716,7 +736,7 @@
         say('assistant', 'Hi! Drop this month\'s carrier statements here and I\'ll read them, check the totals and give every line to the original agent from the AMS. ' +
             'Or ask me anything about the saved statements: I can see every statement line, whose Binder Book client each one is, each agent\'s pay and the uploaded statement files. ' +
             'I can find an agent\'s clients that are unassigned and propose crediting them; you review and apply.' +
-            '<div style="margin-top:6px;color:#475569;">You can also type: <b>Run November commissions</b> (I read the PDFs already filed under Documents) or <b>Make Jorge\'s November statement</b> (royalty, expenses, cash owed and net, ready to print).</div>');
+            '<div style="margin-top:6px;color:#475569;">You can also type: <b>Run November commissions</b> (I read the PDFs already filed under Documents), <b>Calculate November commissions for all agents</b> (everyone, under their own pay rules) or <b>Make Jorge\'s November statement</b> (royalty, expenses, cash owed and net, ready to print).</div>');
     }
     function open() {
         mount(); var b = $('commAnBox'); if (!b) return;
@@ -745,7 +765,7 @@
         removeFile: function (i) { pdfs.splice(i, 1); showFiles(); },
         apply: apply,
         toggleAll: function (cid, on) { var c = $(cid); if (c) Array.prototype.forEach.call(c.querySelectorAll('td input[type=checkbox]'), function (b) { if (!b.disabled) b.checked = on; }); },
-        snapshot: buildSnapshot, _loadRules: loadHrRules,
+        snapshot: buildSnapshot, _loadRules: loadHrRules, _pay: payByAgent,
         _read: readStatement, _parse: parseReply, _reconcile: reconcile
     };
 })();

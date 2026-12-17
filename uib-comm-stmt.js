@@ -64,6 +64,13 @@
         if (pending && month && !agent && q.split(/\s+/).length <= 4) { var p = pending; pending = null; api.say('user', esc(q)); showStatement(p, month); return true; }
         var stmtWord = /\bstatements?\b/i.test(q), commWord = /\bcommissions?\b/i.test(q);
         var make = /\b(make|create|build|prepare|generate|run|calculate|process|print|draft|give me|i need|show me)\b/i.test(q);
+        var everyone = /\b(all|every|each)\s+(the\s+)?agents?\b|\beveryone\b|\beverybody\b|\ball\s+(the\s+)?commissions\b/i.test(q);
+        if (everyone && !agent && (stmtWord || commWord || /\bpay\b/i.test(q))) {
+            api.say('user', esc(q));
+            if (!month) { var sm = savedMonths().sort(function (a, b) { return new Date('1 ' + b) - new Date('1 ' + a); }); month = sm[0]; }
+            if (!month) { api.say('assistant', 'No statements are saved yet. Type <b>Run November commissions</b> first.'); return true; }
+            showAll(month); return true;
+        }
         if (agent && ((stmtWord && make) || (commWord && /\b(make|create|build|prepare|run|calculate)\b/i.test(q)))) {
             api.say('user', esc(q));
             if (!month) { pending = agent; api.say('assistant', 'Which month do you want ' + esc(agent) + '\'s statement for? (for example: November)'); return true; }
@@ -89,7 +96,7 @@
                     .then(function (r) { if (!r.ok) throw new Error('could not open ' + f.file_name); return r.blob(); }).then(toBase64)
                     .then(function (b64) { return { name: f.file_name, base64: b64 }; });
             })).then(function (batch) { return api.runBatch(batch, { month: month, filed: true }); }).then(function () {
-                api.say('assistant', 'After you save them, ask me for any agent\'s statement, for example: <b>Make Jorge\'s ' + esc(p[0]) + ' statement</b>.');
+                api.say('assistant', 'When you press <b>Save all</b> I will calculate ' + esc(p[0]) + ' for every agent under their own pay rules. You can also ask any time: <b>Calculate ' + esc(p[0]) + ' commissions for all agents</b>, or <b>Make Jorge\'s ' + esc(p[0]) + ' statement</b>.');
             });
         }).catch(function (e) { wait.innerHTML = '⚠️ ' + esc(e.message || e); });
     }
@@ -120,6 +127,7 @@
         var gross = r2(kept.reduce(function (t, r) { return t + r.comm; }, 0));
         var royalty = -r2(gross * terms.royaltyPct / 100);
         var exp = terms.expenses.map(function (e) { return { label: e.label, amount: -Math.abs(e.amount) }; });
+        try { (_monthlyChargesFor(agent, month) || []).forEach(function (c) { if (+c.amount) exp.push({ label: c.label, amount: -Math.abs(+c.amount) }); }); } catch (e) {}
         var feeTotal = r2(fees.reduce(function (t, r) { return t + r.comm; }, 0));
         if (fees.length) exp.push({ label: 'MVRs / UW reports (' + Array.from(new Set(fees.map(function (r) { return r.carrier; }))).join(', ') + ')', amount: feeTotal });
         var cashTotal = r2((cash || []).reduce(function (t, c) { return t + Math.abs(+c.amount || 0); }, 0));
@@ -167,6 +175,22 @@
     function showStatement(agent, month) {
         var st = null; try { st = csGetCombined(month); } catch (e) {}
         if (!st || !(st.entries || []).length) { api.say('assistant', 'No carrier statements are saved for ' + esc(month) + ' yet. Type <b>Run ' + esc(month.split(' ')[0]) + ' commissions</b> (or drop the PDFs here), save them, and ask me again.'); return; }
+        // Agents paid by the rules on their HR profile (flat rates, % rules) get that calculation, not the royalty statement.
+        if (!hasTerms(agent) && !arguments[2]) {
+            var holder = api.say('assistant', '<i>Calculating…</i>'); holder.style.maxWidth = '100%';
+            loadRules().then(function () {
+                var hrPay = {}; try { hrPay = UIBCommAI._pay([month]) || {}; } catch (e) {}
+                var p = payFor(agent, month, hrPay);
+                if (p.pay == null) { holder.remove(); showStatement(agent, month, true); return; }
+                var td = 'padding:4px 8px;border-bottom:1px solid #e2e8f0;', rows = (csGetCombined(month).entries || []).filter(function (e) { return e.agentMatch === agent; });
+                holder.innerHTML = '<div style="font-weight:800;color:#0f172a;font-size:14px;">' + esc(agent) + ' — ' + esc(month) + ' commission</div>' +
+                    '<div style="font-size:12px;color:#475569;margin:2px 0 8px;">' + esc(p.rule) + ' · ' + p.lines + ' statement lines · agency commission ' + mm(p.agency) + '</div>' +
+                    '<table style="border-collapse:collapse;font-size:12.5px;width:100%;max-width:520px;">' + p.calc.map(function (c) { return '<tr><td style="' + td + '">' + esc(c[0]) + '</td><td style="' + td + 'text-align:right;">' + mm(c[1]) + '</td></tr>'; }).join('') +
+                    '<tr><td style="' + td + 'font-weight:800;">Pay to ' + esc(agent) + '</td><td style="' + td + 'text-align:right;font-weight:800;">' + mm(p.pay) + '</td></tr></table>' +
+                    (rows.length ? '<details style="margin-top:6px;"><summary style="cursor:pointer;font-size:12px;font-weight:700;color:#334155;">Show the ' + rows.length + ' statement lines for ' + esc(agent.split(' ')[0]) + '\'s clients</summary><div style="font-size:12px;max-height:240px;overflow:auto;">' + rows.map(function (e) { return '<div style="padding:2px 0;border-bottom:1px solid #f1f5f9;">' + esc(e.carrier || '') + ' · ' + esc(e.clientName || e.customerName || '') + ' · ' + esc(e.policyNumber || '') + ' · ' + esc(e.transaction || '') + ' · ' + mm(+e.commission || 0) + '</div>'; }).join('') + '</div></details>' : '');
+            });
+            return;
+        }
         var cash = []; try { cash = (alGet(agent, month).summary || {}).cashPaymentsOwed || []; } catch (e) {}
         var s = compute(agent, month, termsFor(agent), cash);
         if (!s.kept.length && !s.fees.length && !s.office.length) { api.say('assistant', 'None of the ' + s.monthLines + ' saved lines for ' + esc(month) + ' belong to ' + esc(agent) + ' in the AMS.'); return; }
@@ -186,6 +210,103 @@
         rec.summary = { grossCommissions: s.gross, royalty: s.royalty, expenses: exp, cashPaymentsOwed: s.cash, netToAgent: s.net, source: 'ai', updatedAt: new Date().toISOString() };
         alSave(s.agent, s.month, rec);
         var b = $('csbSave' + n); if (b) { b.textContent = '✓ Saved to ' + s.agent.split(' ')[0] + '\'s ' + s.month + ' card'; b.style.background = '#64748b'; }
+    }
+
+    // ── 3. Every agent for a month, each under their own pay rules ──
+    //  • Agents with statement terms (royalty, expenses): the statement waterfall above.
+    //  • Agents on the flat-fee rule from their HR profile (e.g. $ per new policy, rewrite,
+    //    renewal, cleared underwriting, licensing fee): the app's flat-fee statement,
+    //    plus any % rules on the same profile.
+    //  • Agents with other HR rules (% of agency commission / premium): those rules.
+    //  • No rule on file: the agency commission is shown and the pay is left blank.
+    function hasTerms(agent) { var t = termsFor(agent); return !!(t.royaltyPct || t.expenses.length); }
+    function payFor(agent, month, hrPay) {
+        var st = csGetCombined(month), rows = ((st && st.entries) || []).filter(function (e) { return e.agentMatch === agent; });
+        var agency = r2(rows.reduce(function (t, e) { return t + (+e.commission || 0); }, 0));
+        var out = { agent: agent, lines: rows.length, agency: agency, rule: '', pay: null, calc: [], statement: false };
+        if (hasTerms(agent)) {
+            var cash = []; try { cash = (alGet(agent, month).summary || {}).cashPaymentsOwed || []; } catch (e) {}
+            var s = compute(agent, month, termsFor(agent), cash);
+            out.rule = 'Statement: ' + (s.terms.royaltyPct ? s.terms.royaltyPct + '% royalty, ' : '') + 'expenses' + (cash.length ? ', cash owed' : '');
+            out.calc.push(['Gross on statement (after office rules)', s.gross]); if (s.royalty) out.calc.push(['Royalty ' + s.terms.royaltyPct + '%', s.royalty]);
+            s.expenses.forEach(function (e) { out.calc.push([e.label, e.amount]); }); if (s.cashTotal) out.calc.push(['Cash payments owed', -s.cashTotal]);
+            out.pay = s.net; out.statement = true; return out;
+        }
+        var hr = hrPay && hrPay[agent] && hrPay[agent].byMonth[month];
+        // The Agent Commissions dashboard's figure: HR profile rules, else the Agency Profile rules.
+        if (hr && hr.rule) { out.rule = hr.rule; hr.lines.forEach(function (l) { out.calc.push([l.calc ? l.rule + ': ' + l.calc : l.rule, l.amount]); }); out.pay = hr.total; return out; }
+        var flat = null; try { if (_specialRuleApplies(agent, month)) flat = _specialCommissionRows(agent, month); } catch (e) {}
+        var pct = hr ? hr.lines.filter(function (l) { return !/Flat \$ per policy|Licensing fee/i.test(l.rule); }) : [];
+        if (flat) {
+            out.rule = 'Flat rates (HR profile)'; out.pay = 0;
+            flat.rows.forEach(function (r) { out.calc.push([r.label + (r.monthly ? '' : ': ' + r.count + ' × $' + r.rate), r.amount]); out.pay += r.amount; });
+            pct.forEach(function (l) { out.calc.push([l.rule + ': ' + l.calc, l.amount]); out.pay += l.amount; });
+            out.pay = r2(out.pay); return out;
+        }
+        if (hr) { out.rule = 'HR pay rules'; hr.lines.forEach(function (l) { out.calc.push([l.rule + ': ' + l.calc, l.amount]); }); out.pay = hr.total; return out; }
+        out.rule = 'No pay rule on file'; return out;
+    }
+    function allHtml(month, list, un, n) {
+        var td = 'padding:5px 8px;border-bottom:1px solid #e2e8f0;vertical-align:top;', R = 'text-align:right;';
+        var agency = r2(list.reduce(function (t, a) { return t + a.agency; }, 0) + un.sum), pay = r2(list.reduce(function (t, a) { return t + (a.pay || 0); }, 0)), noRule = list.filter(function (a) { return a.pay == null && a.lines; });
+        return '<div style="font-weight:800;color:#0f172a;font-size:14px;">' + esc(month) + ' — commissions for every agent</div>' +
+            '<div style="font-size:12px;color:#475569;margin:2px 0 8px;">Every statement line is matched to the client\'s agent in the UIB-AMS, then the Binder Book. Each agent is paid under their own rules.</div>' +
+            '<div style="overflow:auto;"><table style="border-collapse:collapse;font-size:12.5px;width:100%;"><tr><th style="' + td + 'text-align:left;">Agent</th><th style="' + td + R + '">Lines</th><th style="' + td + R + '">Agency commission</th><th style="' + td + 'text-align:left;">Pay rule and calculation</th><th style="' + td + R + '">Agent pay</th><th style="' + td + '"></th></tr>' +
+            list.map(function (a) {
+                return '<tr><td style="' + td + 'font-weight:700;">' + esc(a.agent) + '</td><td style="' + td + R + '">' + a.lines + '</td><td style="' + td + R + '">' + mm(a.agency) + '</td>' +
+                    '<td style="' + td + '">' + (a.pay == null ? '<span style="color:#b45309;font-weight:700;">' + esc(a.rule) + '</span>' : '<details><summary style="cursor:pointer;">' + esc(a.rule) + '</summary>' + a.calc.map(function (c) { return '<div style="display:flex;justify-content:space-between;gap:12px;font-size:12px;color:#475569;padding:1px 0;"><span>' + esc(c[0]) + '</span><span>' + mm(c[1]) + '</span></div>'; }).join('') + '</details>') + '</td>' +
+                    '<td style="' + td + R + 'font-weight:800;color:' + (a.pay < 0 ? '#b91c1c' : '#0f172a') + ';">' + (a.pay == null ? '—' : mm(a.pay)) + '</td>' +
+                    '<td style="' + td + R + '">' + (a.lines || a.statement ? '<button onclick="UIBCommStmt.open(' + n + ',' + list.indexOf(a) + ')" style="background:#fff;border:1px solid #cbd5e1;border-radius:8px;padding:3px 9px;font-size:11.5px;cursor:pointer;white-space:nowrap;">Statement</button>' : '') + '</td></tr>';
+            }).join('') +
+            (un.count ? '<tr><td style="' + td + 'font-weight:700;color:#b45309;">Not assigned</td><td style="' + td + R + '">' + un.count + '</td><td style="' + td + R + '">' + mm(un.sum) + '</td><td style="' + td + 'color:#b45309;" colspan="3">Client not found in the AMS or the Binder Book — stays with the agency until assigned.</td></tr>' : '') +
+            '<tr><td style="' + td + 'font-weight:800;border-top:2px solid #0f172a;">Total</td><td style="' + td + R + 'border-top:2px solid #0f172a;">' + (list.reduce(function (t, a) { return t + a.lines; }, 0) + un.count) + '</td><td style="' + td + R + 'font-weight:800;border-top:2px solid #0f172a;">' + mm(agency) + '</td><td style="' + td + 'border-top:2px solid #0f172a;">Agency keeps ' + mm(r2(agency - pay)) + (noRule.length ? ' (before paying the ' + noRule.length + ' agent' + (noRule.length > 1 ? 's' : '') + ' with no rule)' : '') + '</td><td style="' + td + R + 'font-weight:800;border-top:2px solid #0f172a;">' + mm(pay) + '</td><td style="' + td + 'border-top:2px solid #0f172a;"></td></tr></table></div>' +
+            (noRule.length ? '<div style="font-size:12.5px;color:#b45309;margin-top:6px;"><b>No pay rule on file for:</b> ' + noRule.map(function (a) { return esc(a.agent); }).join(', ') + '. Add their commission rules in Human Resources → employee → Job &amp; Pay, then ask me again.</div>' : '') +
+            (un.count ? '<details style="margin-top:6px;"><summary style="cursor:pointer;font-size:12px;font-weight:700;color:#b45309;">Show the ' + un.count + ' lines with no agent</summary><div style="font-size:12px;max-height:240px;overflow:auto;">' + un.rows.map(function (e) { return '<div style="padding:2px 0;border-bottom:1px solid #f1f5f9;">' + esc(e.carrier || '') + ' · ' + esc(e.clientName || e.customerName || '') + ' · ' + esc(e.policyNumber || '') + ' · ' + mm(+e.commission || 0) + '</div>'; }).join('') + '</div></details>' +
+                '<div style="margin-top:8px;"><button onclick="UIBCommStmt.rematch(' + n + ')" style="background:#fff;border:1.5px solid #cbd5e1;border-radius:8px;padding:6px 12px;font-weight:700;font-size:12.5px;cursor:pointer;">↻ Look up the unassigned lines again in the AMS and Binder Book</button></div>' : '');
+    }
+    var alls = [];
+    function buildAll(month, hrPay) {
+        var st = csGetCombined(month), entries = (st && st.entries) || [], names = {};
+        try { getAllAgents().forEach(function (a) { names[a] = 1; }); } catch (e) {}
+        entries.forEach(function (e) { if (e.agentMatch) names[e.agentMatch] = 1; });
+        Object.keys(hrPay || {}).forEach(function (a) { names[a] = 1; });
+        var list = Object.keys(names).map(function (a) { return payFor(a, month, hrPay); }).filter(function (a) { return a.lines || a.pay; })
+            .sort(function (a, b) { return b.agency - a.agency; });
+        var unRows = entries.filter(function (e) { return !e.agentMatch; });
+        return { list: list, un: { count: unRows.length, sum: r2(unRows.reduce(function (t, e) { return t + (+e.commission || 0); }, 0)), rows: unRows } };
+    }
+    function loadRules() {
+        var a = Promise.resolve(typeof loadHrPayRules === 'function' ? loadHrPayRules() : null).catch(function () {});
+        var b = Promise.resolve(window.UIBCommAI && UIBCommAI._loadRules ? UIBCommAI._loadRules() : null).catch(function () {});
+        return Promise.all([a, b]);
+    }
+    function showAll(month, el) {
+        if (!api) return;
+        var st = null; try { st = csGetCombined(month); } catch (e) {}
+        if (!st || !(st.entries || []).length) { api.say('assistant', 'No carrier statements are saved for ' + esc(month) + ' yet. Type <b>Run ' + esc(month.split(' ')[0]) + ' commissions</b> (or drop the PDFs here), save them, and ask me again.'); return; }
+        el = el || api.say('assistant', '<i>Calculating ' + esc(month) + ' for every agent…</i>'); el.style.maxWidth = '100%';
+        var n = alls.length; alls.push({ month: month, el: el });
+        return loadRules().then(function () {
+            var hrPay = {}; try { hrPay = UIBCommAI._pay([month]) || {}; } catch (e) {}
+            var r = buildAll(month, hrPay); alls[n].list = r.list; el.innerHTML = allHtml(month, r.list, r.un, n);
+        });
+    }
+    // Lines saved with no agent: look them up again (the AMS may have been updated since).
+    function rematch(n) {
+        var a = alls[n]; if (!a || !window.UIBCommMatch) return;
+        UIBCommMatch.rebuild(); var fixed = 0;
+        csKeysForMonth(a.month).forEach(function (k) {
+            var s = commissionStatements[k], touched = false;
+            (s.entries || []).forEach(function (e) {
+                if (e.agentMatch) return;
+                var hit = UIBCommMatch.lookup(e.clientName || e.customerName || '', e.policyNumber || '');
+                if (hit && hit.agent) { e.agentMatch = hit.agent; e.matchConfidence = hit.confidence || 'medium'; e.notes = hit.note || e.notes || ''; fixed++; touched = true; }
+            });
+            if (touched) { var t = {}; (s.entries || []).forEach(function (e) { if (!e.agentMatch) return; var x = t[e.agentMatch] || (t[e.agentMatch] = { transactionCount: 0, totalCommission: 0 }); x.transactionCount++; x.totalCommission = r2(x.totalCommission + (+e.commission || 0)); }); s.agentTotals = t; }
+        });
+        if (fixed && typeof saveCommissionStatements === 'function') saveCommissionStatements();
+        api.say('assistant', fixed ? '<b>' + fixed + '</b> line' + (fixed > 1 ? 's' : '') + ' now ha' + (fixed > 1 ? 've' : 's') + ' an agent. Recalculating…' : 'Still no match for those clients. Add them (or their agent) in the AMS and try again.');
+        if (fixed) showAll(a.month);
     }
 
     // ── Printable statement (house format: summary page, then detail by carrier, then cash detail) ──
@@ -231,5 +352,6 @@
         });
     }
 
-    window.UIBCommStmt = { handle: handle, recalc: recalc, print: print, saveCard: saveCard, _compute: compute, _html: printHtml, _month: parseMonth, _agent: parseAgent };
+    window.UIBCommStmt = { handle: handle, recalc: recalc, print: print, saveCard: saveCard, all: function (month, a) { if (a) api = a; return showAll(month); }, rematch: rematch,
+        open: function (n, i) { var a = alls[n]; if (a && a.list[i]) showStatement(a.list[i].agent, a.month); }, _all: buildAll, _payFor: payFor, _compute: compute, _html: printHtml, _month: parseMonth, _agent: parseAgent };
 })();
