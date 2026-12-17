@@ -3316,6 +3316,8 @@ If multiple PDFs are uploaded, output one JSON block per carrier statement.`;
                 loading.remove();
                 const replyText = (data.content.find(b => b.type === 'text') || {}).text || '';
                 const statements = _commAiParseStatements(replyText);
+                // Agent on every line comes from the AMS agent on record (then the Binder Book).
+                if (window.UIBCommMatch) statements.forEach(st => UIBCommMatch.assign(st));
 
                 if (!statements.length) {
                     _commAiAddMessage('assistant', amsEscHtml(replyText.slice(0, 1200)) || '⚠️ No structured statement data found in the response.');
@@ -9038,6 +9040,7 @@ IMPORTANT:
 <script src="https://cdn.jsdelivr.net/npm/motion@12/dist/motion.js"></script>
 <script src="uib-motion.js?v=20261002a"></script>
 <script src="max-ai.js?v=20261113b"></script>
+<script src="uib-comm-match.js?v=20261217a"></script>
 <script src="uib-drop.js?v=20261104a"></script>
 </body>
 </html>
