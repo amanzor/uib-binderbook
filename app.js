@@ -8145,6 +8145,9 @@ function loadAgentCommissionData() {
 //   calculated by Max AI Analyst on Commission Statements.
 // "Rules apply from" on the HR profile sets the first month (YYYY-MM).
 const SPECIAL_COMMISSION_RULES = {};
+// Every employee's commission rules as HR has them, all types, for the Agent
+// Commissions dashboard on Commission Statements: { name: { from, payType, rules } }.
+const HR_PAY_RULES = {};
 const _HR_FLAT_MATCH = {
     'New business': { kind: 'policy', label: 'New Business', match: pt => /^new/i.test((pt || '').trim()) },
     'Rewrite':      { kind: 'policy', label: 'Rewrites',     match: pt => /^rewrite/i.test((pt || '').trim()) || (pt || '').trim().toLowerCase() === 'renew a-b' },
@@ -8155,9 +8158,11 @@ const _HR_FLAT_MATCH = {
 };
 function _applyHrPayRules(rows) {
     Object.keys(SPECIAL_COMMISSION_RULES).forEach(k => delete SPECIAL_COMMISSION_RULES[k]);
+    Object.keys(HR_PAY_RULES).forEach(k => delete HR_PAY_RULES[k]);
     (rows || []).forEach(x => {
         const agent = x.agent || ((x.first || '') + ' ' + (x.last || '')).trim();
         const rules = Array.isArray(x.rules) ? x.rules : [];
+        if (agent && rules.length) HR_PAY_RULES[agent] = { from: x.from || '', payType: x.payType || '', rules };
         const flat = rules.filter(r => r && (r.type === 'Flat $ per policy' || r.tx === 'Licensing fee') && _HR_FLAT_MATCH[r.tx] && (!r.line || r.line === 'All lines') && Number(r.value));
         if (!agent || !flat.length) return;
         const rule = { label: agent.split(' ')[0] + "'s Commission Rule", from: x.from || '', policyItems: [], memoItems: [], monthlyItems: [], underwriting: null };
@@ -8177,7 +8182,7 @@ async function loadHrPayRules() {
         const A = window.UIBAuth; if (!A || !A.isSignedIn || !A.isSignedIn()) return false;
         if (A.ensureFresh) await A.ensureFresh();
         // Only the pay-rule fields are read (admins see everyone, agents only themselves).
-        const res = await fetch(SUPABASE_URL + '/rest/v1/hr_store?select=agent:value->>agentName,first:value->>firstName,last:value->>lastName,from:value->>commissionFrom,rules:value->commissionRules&key=like.emp:*',
+        const res = await fetch(SUPABASE_URL + '/rest/v1/hr_store?select=agent:value->>agentName,first:value->>firstName,last:value->>lastName,from:value->>commissionFrom,payType:value->>payType,rules:value->commissionRules&key=like.emp:*',
             { headers: { apikey: SUPABASE_ANON_KEY, Authorization: 'Bearer ' + (A.token() || SUPABASE_ANON_KEY) } });
         if (!res.ok) return false;
         _applyHrPayRules(await res.json());
@@ -10698,21 +10703,19 @@ function exportCSAgentReportCSV() {
 
 // ── Agent Commissions dashboard ──────────────────────────────
 // What each agent is owed for the month: their share of the commission the
-// carriers actually paid on their policies, under the same rules as
-// AMS → Agency Profile → Commission Rules. Those rules are one shared row
-// (app_store "agencyProfile"), so a change made on either screen reads the
-// same on the other.
+// carriers actually paid on their policies, under the commission rules on
+// each agent's HR profile (see "Agent pay: the HR profile rules" below).
+// An agent with no HR rules is paid on AMS → Agency Profile → Commission
+// Rules instead. Those are one shared row (app_store "agencyProfile"), so a
+// change made on either screen reads the same on the other.
 //
 // A statement line belongs to the agent Commission by Agent gives it — the
-// Binder Book agent, matched by policy number. The agent is paid their
-// agent % of it, new business and renewals alike, and a negative line (a
-// cancellation or chargeback) comes back off at the same rate.
-// Two exceptions come from the My Commissions rules: an agent on a flat-fee
-// rule is paid that month's flat statement instead, and a fixed monthly
-// charge (a licensing fee) comes off the agent's commission.
+// Binder Book agent, matched by policy number. A negative line (a
+// cancellation or chargeback) comes back off under the same rule.
 
-// The standard rule: half of earned commission, unless the agency default or
-// an agent's own rule says otherwise. agency.js carries the same number.
+// The Agency Profile's standard rule, for an agent with no HR rules: half of
+// earned commission, unless the agency default or an agent's own rule says
+// otherwise. agency.js carries the same number.
 const AC_DEFAULT_AGENT_PCT = 50;
 const AC_UNASSIGNED = '__UNASSIGNED__';   // the key _csGroupByAgent uses
 
@@ -10817,38 +10820,212 @@ function _acSplit(earnedCents, pct) {
     return { lines, total };
 }
 
-// One agent's month: what they wrote (their Binder Book entries dated in the
-// month) and what the carriers paid on their policies (that month's statement
-// lines).
-function _acMonthFor(name, production, stmt, pct, fix) {
-    const lines  = (stmt ? stmt.entries : []).filter(e => _acAgentOf(e, fix) === name);
+// ── Agent pay: the HR profile rules ──
+// Each agent is paid on the commission rules on their HR profile (Human
+// Resources → employee → Job & Pay → Commission rules), from its "Rules
+// apply from" month. Every carrier statement line is paid by the one rule
+// that fits it best: a named line of business beats "All lines", then a named
+// transaction beats "All transactions".
+//   % of agency commission / % of premium: that share of the line.
+//   Flat $ per policy for a named line, or for a transaction My Commissions
+//   does not count (endorsements, all transactions): that amount per line.
+//   Flat $ per policy for all lines on new business, rewrites, cleared
+//   underwriting, renewals and requotes: counted from the Binder Book and the
+//   AMS exactly as My Commissions counts them (_specialCommissionRows). A line
+//   a more specific rule pays comes off that count, so it is not paid twice.
+//   Flat $ per month (a licensing fee): once a month.
+// Fixed monthly charges (SPECIAL_MONTHLY_CHARGES) then come off. An agent with
+// no HR rules, or a month before theirs start, is paid on the Agency Profile
+// rules instead: the agency default (50%) or their own %.
+const _hrTx        = r => r.tx || 'All';
+const _hrNamed     = r => !!r.line && r.line !== 'All lines';
+const _hrIsPct     = r => r.type === '% of agency commission' || r.type === '% of premium';
+const _hrIsMonthly = r => r.type === 'Flat $ per month' || _hrTx(r) === 'Licensing fee';
+const _hrIsCounted = r => r.type === 'Flat $ per policy' && !_hrNamed(r) && !_hrIsMonthly(r) && !!_HR_FLAT_MATCH[_hrTx(r)];
+const _hrRuleName  = r => `${_hrTx(r)} · ${r.line || 'All lines'} · ${r.type} ${r.value}`;
+const _hrNorm      = s => String(s || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+
+// The HR transaction a statement line (or a My Commissions row) is.
+function _hrTxKind(t) {
+    t = String(t || '').toLowerCase();
+    if (/re-?write|renew a-?b/.test(t)) return 'Rewrite';
+    if (/requote/.test(t)) return 'Requote';
+    if (/renew/.test(t)) return 'Renewal';
+    if (/underwrit/.test(t)) return 'Underwriting';
+    if (/^new|new bus|\bnb\b/.test(t)) return 'New business';
+    if (/endors|change/.test(t)) return 'Endorsement';
+    return 'Other';
+}
+
+// Does a rule's line of business cover this one? HR's lines are broader than
+// the Binder Book's: "Homeowners" is Home Owners DP1 … H8 except the renters
+// and condo forms (H4, H6), which are "Renters / Condo".
+function _hrLineHit(r, lob) {
+    if (!_hrNamed(r)) return true;
+    const l = _hrNorm(lob);
+    if (!l) return false;
+    if (r.line === 'Renters / Condo') return /^homeownersh[46]$|renter|condo/.test(l);
+    if (r.line === 'Homeowners') return /^homeowner/.test(l) && !/^homeownersh[46]$/.test(l);
+    return l.includes(_hrNorm(r.line));
+}
+
+// A statement line's line of business. Carrier statements rarely carry one,
+// so: the line's own, else the Binder Book entry it matched (entry id, then
+// policy number), else "Health" for a carrier on the health carrier list.
+function _acLobIndex() {
+    const byId = {}, byPol = {};
+    (allData || []).forEach(e => {
+        if (!e || !e.lineOfBusiness) return;
+        if (e.id != null) byId[e.id] = e.lineOfBusiness;
+        const p = _hrNorm(e.policyNumber);
+        if (p && !byPol[p]) byPol[p] = e.lineOfBusiness;
+    });
+    let health = {};
+    try { health = JSON.parse(localStorage.getItem('healthCarrierData')) || {}; } catch (e) {}
+    const healthCarriers = new Set(Object.keys(health).map(_hrNorm).filter(Boolean));
+    return e => e.lob || (e.matchedEntryId != null && byId[e.matchedEntryId]) || byPol[_hrNorm(e.policyNumber)] ||
+        (healthCarriers.has(_hrNorm(e.carrier)) ? 'Health' : '');
+}
+
+// The HR rules that pay this agent this month, or null: no rules on their
+// profile, or a month before the rules apply.
+function _hrRulesFor(name, monthLabel) {
+    const h = HR_PAY_RULES[name];
+    if (!h) return null;
+    const rules = (h.rules || []).filter(r => r && r.value !== '' && r.value != null && isFinite(Number(r.value)));
+    const k = _monthLabelKey(monthLabel);
+    if (!rules.length || (h.from && (!k || k < h.from))) return null;
+    return { from: h.from, payType: h.payType, rules };
+}
+
+// The one rule that pays a statement line (null: no rule covers it).
+function _hrRuleForLine(rules, e, lob) {
+    const kind = _hrTxKind(e.transaction);
+    let best = null, score = -1;
+    rules.forEach(r => {
+        if (_hrIsMonthly(r)) return;
+        const tx = _hrTx(r);
+        if ((tx !== 'All' && tx !== kind) || !_hrLineHit(r, lob)) return;
+        const sc = (_hrNamed(r) ? 2 : 0) + (tx !== 'All' ? 1 : 0);
+        if (sc > score) { best = r; score = sc; }
+    });
+    return best;
+}
+
+// One agent's pay for one month, from their statement lines. amts: what each
+// line pays, in cents; notes: the rule each line was paid under; parts: how
+// the total is made up, rule by rule, charges last.
+function _acPay(name, monthLabel, lines, lobOf, agencyRules) {
     const earned = lines.map(e => _acToCents(e.commission));
-    const split  = pct == null ? null : _acSplit(earned, pct);
+    const amts   = lines.map(() => 0);
+    const notes  = lines.map(() => '');
+    const parts  = [];
+    const hr     = _hrRulesFor(name, monthLabel);
+    let rule = null;
+    if (hr) {
+        const chosen = lines.map(e => _hrRuleForLine(hr.rules, e, lobOf(e)));
+        // What My Commissions counted this month, by HR transaction.
+        const counted = {};
+        if (_specialRuleApplies(name, monthLabel)) {
+            ((_specialCommissionRows(name, monthLabel) || {}).rows || []).forEach(x => { if (!x.monthly) counted[_hrTxKind(x.label)] = x; });
+        }
+        hr.rules.forEach(r => {
+            const v = Number(r.value);
+            const mine = [];
+            chosen.forEach((c, i) => { if (c === r) mine.push(i); });
+            if (_hrIsMonthly(r)) {
+                parts.push({ rule: _hrRuleName(r), count: 1, calc: `${_acMoney(v)} a month`, cents: _acToCents(v) });
+            } else if (_hrIsCounted(r)) {
+                const x = counted[_hrTx(r)];
+                const had = x ? x.count : 0;
+                const off = lines.filter((e, i) => chosen[i] && chosen[i] !== r && !_hrIsCounted(chosen[i]) && _hrTxKind(e.transaction) === _hrTx(r)).length;
+                const n = Math.max(0, had - off);
+                mine.forEach(i => { notes[i] = 'in the count'; });
+                parts.push({ rule: _hrRuleName(r), count: n, cents: _acToCents(n * v),
+                    calc: `${n} × ${_acMoney(v)}` + (off ? ` (${had} counted, less ${off} paid under a more specific rule)` : '') + (x && x.note ? ` · ${x.note}` : '') });
+            } else if (_hrIsPct(r)) {
+                const prem = r.type === '% of premium';
+                const base = mine.map(i => prem ? _acToCents(lines[i].premium) : earned[i]);
+                const sp   = _acSplit(base, v);
+                mine.forEach((i, j) => { amts[i] = sp.lines[j]; notes[i] = `${v}%${prem ? ' of premium' : ''}`; });
+                parts.push({ rule: _hrRuleName(r), count: mine.length, cents: sp.total,
+                    calc: `${v}% of ${_acMoney(base.reduce((s, c) => s + c, 0) / 100)} ${prem ? 'premium' : 'agency commission'}` });
+            } else {   // a flat $ per policy paid per statement line
+                const c = _acToCents(v);
+                mine.forEach(i => { amts[i] = c; notes[i] = `${_acMoney(v)} flat`; });
+                parts.push({ rule: _hrRuleName(r), count: mine.length, calc: `${mine.length} × ${_acMoney(v)}`, cents: mine.length * c });
+            }
+        });
+        chosen.forEach((c, i) => { if (!c) notes[i] = 'no rule'; });
+    } else {
+        rule = _acRuleFor(name, agencyRules);
+        const sp = _acSplit(earned, rule.pct);
+        sp.lines.forEach((c, i) => { amts[i] = c; notes[i] = rule.pct + '%'; });
+        parts.push({ rule: `${rule.own ? 'Own rule' : 'Agency default'} (Agency Profile) · ${rule.pct}% of earned commission`, count: lines.length, cents: sp.total,
+            calc: `${rule.pct}% of ${_acMoney(earned.reduce((s, c) => s + c, 0) / 100)} agency commission` });
+    }
+    const beforeCents = parts.reduce((s, p) => s + p.cents, 0);
+    let chargeCents = 0;
+    _monthlyChargesFor(name, monthLabel).forEach(c => {
+        const cents = _acToCents(c.amount);
+        if (!cents) return;
+        chargeCents += cents;
+        parts.push({ rule: 'Monthly charge · ' + c.label, count: 1, calc: '−' + _acMoney(cents / 100), cents: -cents, charge: true });
+    });
+    parts.forEach(p => { p.amount = p.cents / 100; });
     return {
-        production,
-        premium: production.reduce((s, e) => s + (parseFloat(e.totalPremium) || 0), 0),
-        txns: lines.map((e, i) => ({ e, earned: earned[i] / 100, agentAmt: split ? split.lines[i] / 100 : 0 })),
-        earned:    earned.reduce((s, c) => s + c, 0) / 100,
-        agentComm: split ? split.total / 100 : 0
+        hr, rule, amts, notes, parts,
+        source: hr ? 'hr' : rule.own ? 'own' : 'default',
+        beforeCharges: beforeCents / 100,
+        chargesTotal: chargeCents / 100,
+        agentComm: (beforeCents - chargeCents) / 100
     };
 }
 
-// An agent on a flat-fee rule (SPECIAL_COMMISSION_RULES, e.g. Amanda Montano
-// from November 2026) is paid that month's flat statement instead of a % of
-// carrier commission: the same rows My Commissions and her agent view show.
-function _acFlatFor(name, monthLabel) {
-    return _specialRuleApplies(name, monthLabel) ? _specialCommissionRows(name, monthLabel) : null;
+// The Agent % column: one % when every rule is the same %, "flat" when all
+// are flat $, "mixed" otherwise.
+function _acPctText(pay) {
+    if (!pay.hr) return pay.rule.pct + '%';
+    const pct  = [...new Set(pay.hr.rules.filter(_hrIsPct).map(r => r.value + '%' + (r.type === '% of premium' ? ' of prem.' : '')))];
+    const flat = pay.hr.rules.some(r => !_hrIsPct(r));
+    return !flat && pct.length === 1 ? pct[0] : flat && !pct.length ? 'flat' : 'mixed';
 }
-// Fixed monthly charges that come off an agent's pay (SPECIAL_MONTHLY_CHARGES,
-// e.g. the licensing fee Jorge Castro pays toward Amanda's).
-function _acChargesTotal(name, monthLabel) {
-    return _acCents(_monthlyChargesFor(name, monthLabel).reduce((s, c) => s + (+c.amount || 0), 0));
+
+// Where an agent's pay comes from, in a few words.
+function _acSourceText(r) {
+    if (r.source === 'hr') return 'HR profile rules';
+    const base = r.source === 'own' ? 'own rule' : 'agency default';
+    const h = HR_PAY_RULES[r.name];
+    if (h && h.from && (h.rules || []).length) return `${base} · HR rules start ${h.from}`;
+    return _hrPayLoaded ? `${base} · no HR rules` : base;
+}
+
+// One agent's month: what they wrote (their Binder Book entries dated in the
+// month), what the carriers paid on their policies (that month's statement
+// lines), and what that pays them.
+function _acMonthFor(name, monthLabel, production, stmt, fix, lobOf, agencyRules) {
+    const lines = (stmt ? stmt.entries : []).filter(e => _acAgentOf(e, fix) === name);
+    const row = {
+        production,
+        premium: production.reduce((s, e) => s + (parseFloat(e.totalPremium) || 0), 0),
+        earned:  lines.reduce((s, e) => s + _acToCents(e.commission), 0) / 100
+    };
+    if (name === AC_UNASSIGNED) {
+        return Object.assign(row, { rule: null, source: null, parts: [], agentComm: 0, beforeCharges: 0, chargesTotal: 0,
+            txns: lines.map(e => ({ e, earned: _acToCents(e.commission) / 100, agentAmt: 0, note: '' })) });
+    }
+    const pay = _acPay(name, monthLabel, lines, lobOf, agencyRules);
+    return Object.assign(row, pay, {
+        pctText: _acPctText(pay),
+        txns: lines.map((e, i) => ({ e, earned: _acToCents(e.commission) / 100, agentAmt: pay.amts[i] / 100, note: pay.notes[i] }))
+    });
 }
 
 function _acBuildRows(monthLabel) {
     const stmt  = csGetCombined(monthLabel);
     const rules = _acCommissionRules();
     const fix   = _acNameFix();
+    const lobOf = _acLobIndex();
     const names = _acRoster().map(r => r.name);
     // A line can carry a name the roster no longer lists (merged or renamed
     // since the statement was imported). List it rather than lose its money.
@@ -10863,18 +11040,9 @@ function _acBuildRows(monthLabel) {
         const n = fix(e.agent);
         (written[n] = written[n] || []).push(e);
     });
-    const rows = names.map(name => {
-        const rule = _acRuleFor(name, rules);
-        const flat = _acFlatFor(name, monthLabel);
-        const row  = Object.assign({ name, rule, flat }, _acMonthFor(name, written[name] || [], stmt, flat ? null : rule.pct, fix));
-        if (flat) row.agentComm = _acCents(flat.total);
-        row.beforeCharges = row.agentComm;
-        row.chargesTotal  = _acChargesTotal(name, monthLabel);
-        row.agentComm     = _acCents(row.agentComm - row.chargesTotal);
-        return row;
-    });
-    const unassigned = _acMonthFor(AC_UNASSIGNED, [], stmt, null, fix);
-    if (unassigned.txns.length) rows.push(Object.assign({ name: AC_UNASSIGNED, rule: null }, unassigned));
+    const rows = names.map(name => Object.assign({ name }, _acMonthFor(name, monthLabel, written[name] || [], stmt, fix, lobOf, rules)));
+    const unassigned = Object.assign({ name: AC_UNASSIGNED }, _acMonthFor(AC_UNASSIGNED, monthLabel, [], stmt, fix, lobOf, rules));
+    if (unassigned.txns.length) rows.push(unassigned);
     return rows;
 }
 
@@ -10890,8 +11058,8 @@ function renderAgentCommissions(monthLabel) {
     const earned     = _acCents(rows.reduce((s, r) => s + r.earned, 0));
     const paid       = _acCents(agents.reduce((s, r) => s + r.agentComm, 0));
     const dflt       = _acDefaultAgentPct(_acCommissionRules());
-    const ownCount   = agents.filter(r => r.rule.own && !r.flat).length;
-    const flatNames  = agents.filter(r => r.flat).map(r => _esc(r.name));
+    const hrCount    = agents.filter(r => r.source === 'hr').length;
+    const fallback   = agents.filter(r => r.source !== 'hr' && (r.txns.length || r.production.length)).map(r => _esc(r.name));
     const charged    = agents.filter(r => r.chargesTotal);
 
     document.getElementById('acMonthLabel').textContent = '— ' + monthLabel;
@@ -10908,12 +11076,12 @@ function renderAgentCommissions(monthLabel) {
         chip('Agency Keeps', _acMoney(earned - paid));
 
     document.getElementById('acRuleLine').innerHTML =
-        `<strong style="color:var(--navy);">Agent commission = agent % × the commission the carrier paid</strong>, ` +
-        `new business and renewals alike. Every agent gets <strong>${dflt}%</strong> unless they have their own rule` +
-        (ownCount ? ` (${ownCount} do)` : '') + '.' +
-        (flatNames.length ? ` ${flatNames.join(', ')} ${flatNames.length === 1 ? 'is' : 'are'} paid flat fees this month instead.` : '') +
+        `<strong style="color:var(--navy);">Agent commission follows the commission rules on each agent's HR profile</strong> ` +
+        `(Human Resources → Job &amp; Pay)` + (hrCount ? `: ${hrCount} agent${hrCount === 1 ? ' is' : 's are'} paid on them this month.` : '.') +
+        (!_hrPayLoaded ? ' <strong style="color:#b45309;">The HR rules have not loaded yet, so everyone is shown on the Agency Profile rules for now.</strong>'
+            : fallback.length ? ` No HR rules for ${fallback.join(', ')}: paid on the Agency Profile rules below (<strong>${dflt}%</strong> unless they have their own).` : '') +
         (charged.length ? ' Monthly charges (such as a licensing fee) come off the agent\'s commission.' : '') +
-        ` Click an agent for their production, carrier transactions and commission.`;
+        ` Click an agent for how their pay is worked out.`;
 
     const cell = 'padding:9px 12px;';
     body.innerHTML = rows.map((r, i) => {
@@ -10925,15 +11093,15 @@ function renderAgentCommissions(monthLabel) {
                     style="cursor:pointer;border-bottom:1px solid var(--gray-100);${bg}${idle ? 'color:var(--gray-400);' : ''}">
             <td style="${cell}border-left:3px solid ${sel ? '#047857' : 'transparent'};">
                 <div style="font-weight:600;color:${un ? '#92400e' : idle ? 'var(--gray-400)' : 'var(--navy)'};">${un ? '⚠️ Unassigned / Needs Review' : _esc(r.name)}</div>
-                <div style="font-size:10.5px;margin-top:2px;color:${un ? '#b45309' : r.flat ? '#4338ca' : r.rule.own ? '#1d4ed8' : 'var(--gray-400)'};">
-                    ${un ? 'policy # not found in the Binder Book — nobody is paid on these yet' : r.flat ? 'flat fees' : r.rule.own ? 'own rule' : 'agency default'}
+                <div style="font-size:10.5px;margin-top:2px;color:${un ? '#b45309' : r.source === 'hr' ? '#0f766e' : r.source === 'own' ? '#1d4ed8' : 'var(--gray-400)'};">
+                    ${un ? 'policy # not found in the Binder Book — nobody is paid on these yet' : _esc(_acSourceText(r))}
                 </div>
             </td>
             <td style="${cell}text-align:center;">${un ? '—' : r.production.length}</td>
             <td style="${cell}text-align:right;">${un ? '—' : _acMoney(r.premium)}</td>
             <td style="${cell}text-align:center;">${r.txns.length}</td>
             <td style="${cell}text-align:right;font-weight:600;color:${r.earned < 0 ? '#dc2626' : idle ? 'inherit' : '#059669'};">${_acMoney(r.earned)}</td>
-            <td style="${cell}text-align:center;">${un ? '—' : r.flat ? 'flat' : r.rule.pct + '%'}</td>
+            <td style="${cell}text-align:center;">${un ? '—' : _esc(r.pctText)}</td>
             <td style="${cell}text-align:right;font-weight:700;color:${un ? 'var(--gray-400)' : r.agentComm < 0 ? '#dc2626' : idle ? 'inherit' : 'var(--navy)'};">${un ? '—' : _acMoney(r.agentComm)}${!un && r.chargesTotal ? `<div style="font-size:10.5px;font-weight:400;color:#b91c1c;">after ${_acMoney(r.chargesTotal)} charge</div>` : ''}</td>
         </tr>`;
     }).join('') || `<tr><td colspan="7" style="text-align:center;color:var(--gray-400);padding:24px;">No agents yet — add them under Agents.</td></tr>`;
@@ -10968,12 +11136,14 @@ function acCloseAgent() {
     renderAgentCommissions(csCurrentMonthKey);
 }
 
-// Every month this agent wrote business or has a statement: what they wrote
-// and what they earned. Commission is at today's rule.
-function _acHistory(name, pct) {
-    const fix = _acNameFix();
+// Every month this agent wrote business or has a statement: what they wrote,
+// what they earned, and what that pays under today's rules.
+function _acHistory(name) {
+    const fix   = _acNameFix();
+    const lobOf = _acLobIndex();
+    const rules = _acCommissionRules();
     const byMonth = {};
-    const bucket = m => byMonth[m] || (byMonth[m] = { month: m, policies: 0, premium: 0, txns: 0, earnedCents: [], hasStmt: false });
+    const bucket = m => byMonth[m] || (byMonth[m] = { month: m, policies: 0, premium: 0, lines: [], hasStmt: false });
     allData.forEach(e => {
         if (!e || fix(e.agent) !== name) return;
         const m = _entryMonth(e);
@@ -10986,16 +11156,14 @@ function _acHistory(name, pct) {
         const stmt = csGetCombined(m);
         const b = bucket(m);
         b.hasStmt = true;
-        (stmt ? stmt.entries : []).forEach(e => {
-            if (_acAgentOf(e, fix) === name) b.earnedCents.push(_acToCents(e.commission));
-        });
+        (stmt ? stmt.entries : []).forEach(e => { if (_acAgentOf(e, fix) === name) b.lines.push(e); });
     });
     Object.values(byMonth).forEach(b => {
-        const flat  = _acFlatFor(name, b.month);
-        b.flat      = !!flat;
-        b.txns      = b.earnedCents.length;
-        b.earned    = b.earnedCents.reduce((s, c) => s + c, 0) / 100;
-        b.agentComm = _acCents((flat ? flat.total : _acSplit(b.earnedCents, pct).total / 100) - _acChargesTotal(name, b.month));
+        const pay   = _acPay(name, b.month, b.lines, lobOf, rules);
+        b.txns      = b.lines.length;
+        b.earned    = b.lines.reduce((s, e) => s + _acToCents(e.commission), 0) / 100;
+        b.agentComm = pay.agentComm;
+        b.pctText   = _acPctText(pay);
     });
     return Object.values(byMonth)
         .sort((a, b) => _acMonthValue(b.month) - _acMonthValue(a.month))
@@ -11039,8 +11207,8 @@ function _acRenderDetail(monthLabel) {
                     <h3 style="margin:0;font-size:16px;color:${un ? '#92400e' : 'var(--navy)'};">${un ? '⚠️ Unassigned / Needs Review' : _esc(row.name)}</h3>
                     <div style="font-size:12px;color:var(--gray-500);margin-top:3px;">
                         ${un ? 'Statement lines whose policy number did not match a Binder Book entry. Nobody is paid on them until they are matched to an agent.'
-                             : row.flat ? `Paid flat fees this month (${_esc(SPECIAL_COMMISSION_RULES[row.name].label)}), not a % of carrier commission · ${_esc(monthLabel)}`
-                             : `${row.rule.pct}% of earned commission, new business and renewals alike — ${row.rule.own ? 'their own rule' : 'the agency default'} · ${_esc(monthLabel)}`}
+                             : row.source === 'hr' ? `Paid on the commission rules on their HR profile${row.hr.from ? ' (from ' + _esc(row.hr.from) + ')' : ''} · ${_esc(monthLabel)}`
+                             : `${row.rule.pct}% of earned commission, new business and renewals alike — ${row.rule.own ? 'their own rule' : 'the agency default'} on the Agency Profile (${_esc(_acSourceText(row))}) · ${_esc(monthLabel)}`}
                     </div>
                 </div>
                 <button class="btn-secondary btn-sm" onclick="acCloseAgent()"><i data-lucide="x"></i> Close</button>
@@ -11052,11 +11220,21 @@ function _acRenderDetail(monthLabel) {
                 ${un || !row.chargesTotal ? '' : pill('Monthly Charges', _acMoney(-row.chargesTotal))}
                 ${un ? '' : pill('Agent Commission', _acMoney(row.agentComm))}
             </div>`;
-    if (row.flat) html += `<div style="margin-top:14px;">${_specialCommissionHtml(row.name, monthLabel)}</div>`;
-    if (!un && row.chargesTotal) html += _monthlyChargesHtml(row.name, monthLabel);
-
     if (!un) {
-        _acHistoryRows = _acHistory(row.name, row.rule.pct);
+        html += heading('calculator', 'How the Pay Is Worked Out', row.source === 'hr' ? 'one row per rule on the HR profile' : 'no HR rules this month: the Agency Profile rule');
+        html += tableOpen + `<thead><tr style="background:var(--gray-50);">${th('Rule')}${th('Count', 'center')}${th('Calculation')}${th('Amount', 'right')}</tr></thead><tbody>` +
+            row.parts.map(p => `<tr>
+                <td style="${td}font-weight:600;${p.charge ? 'color:#b91c1c;' : ''}">${_esc(p.rule)}</td>
+                <td style="${td}text-align:center;">${p.count}</td>
+                <td style="${td}color:var(--gray-600);">${_esc(p.calc)}</td>
+                <td style="${td}text-align:right;font-weight:600;color:${p.amount < 0 ? '#dc2626' : 'var(--navy)'};">${_acMoney(p.amount)}</td>
+            </tr>`).join('') +
+            `</tbody><tfoot><tr style="background:var(--gray-50);">
+                <td colspan="3" style="${tf}">Agent commission</td>
+                <td style="${tf}text-align:right;">${_acMoney(row.agentComm)}</td>
+            </tr></tfoot></table></div>`;
+
+        _acHistoryRows = _acHistory(row.name);
         html += heading('calendar-days', 'Month by Month', 'click a month with a statement to open it · agent commission at today\'s rule');
         html += tableOpen + `<thead><tr style="background:var(--gray-50);">${th('Month')}${th('Policies Written', 'center')}${th('Premium Written', 'right')}${th('Carrier Transactions', 'center')}${th('Earned Commission', 'right')}${th('Agent Commission', 'right')}</tr></thead><tbody>` +
             _acHistoryRows.map((h, i) => {
@@ -11067,7 +11245,7 @@ function _acRenderDetail(monthLabel) {
                     <td style="${td}text-align:right;">${_acMoney(h.premium)}</td>
                     <td style="${td}text-align:center;">${h.hasStmt ? h.txns : '—'}</td>
                     <td style="${td}text-align:right;">${h.hasStmt ? _acMoney(h.earned) : '<span style="color:var(--gray-400);">no statement</span>'}</td>
-                    <td style="${td}text-align:right;font-weight:600;">${h.hasStmt || h.flat ? _acMoney(h.agentComm) + (h.flat ? ' <span style="font-weight:400;font-size:10.5px;color:#4338ca;">flat</span>' : '') : '—'}</td>
+                    <td style="${td}text-align:right;font-weight:600;">${h.hasStmt || h.agentComm ? _acMoney(h.agentComm) + ` <span style="font-weight:400;font-size:10.5px;color:var(--gray-400);">${_esc(h.pctText)}</span>` : '—'}</td>
                 </tr>`;
             }).join('') + '</tbody></table></div>';
 
@@ -11095,28 +11273,66 @@ function _acRenderDetail(monthLabel) {
         String(a.e.carrier || '').localeCompare(String(b.e.carrier || '')) ||
         String(_csClientName(a.e)).localeCompare(String(_csClientName(b.e))));
     html += heading('receipt', `Carrier Transactions — ${_esc(monthLabel)}`, 'from this month\'s carrier statements');
-    // A flat-fee month pays nothing per line, so the per-line column goes.
-    const perLine = !un && !row.flat;
-    html += tableOpen + `<thead><tr style="background:var(--gray-50);">${th('Insured')}${th('Policy #')}${th('Carrier')}${th('Transaction')}${th('Earned Commission', 'right')}${perLine ? th(`Agent Commission (${row.rule.pct}%)`, 'right') : ''}</tr></thead><tbody>` +
+    const perLine = !un;
+    html += tableOpen + `<thead><tr style="background:var(--gray-50);">${th('Insured')}${th('Policy #')}${th('Carrier')}${th('Transaction')}${th('Earned Commission', 'right')}${perLine ? th('Agent Commission', 'right') : ''}</tr></thead><tbody>` +
         (txns.map(t => `<tr>
             <td style="${td}font-weight:600;">${_esc(_csClientName(t.e) || '—')}</td>
             <td style="${td}font-family:monospace;">${_esc(t.e.policyNumber || '—')}</td>
             <td style="${td}">${_esc(t.e.carrier || '—')}</td>
             <td style="${td}">${_esc(t.e.transaction || '—')}</td>
             <td style="${td}text-align:right;color:${t.earned < 0 ? '#dc2626' : '#059669'};">${_acMoney(t.earned)}</td>
-            ${perLine ? `<td style="${td}text-align:right;font-weight:600;color:${t.agentAmt < 0 ? '#dc2626' : 'var(--navy)'};">${_acMoney(t.agentAmt)}</td>` : ''}
+            ${perLine ? `<td style="${td}text-align:right;font-weight:600;color:${t.agentAmt < 0 ? '#dc2626' : 'var(--navy)'};">${t.note === 'in the count' ? '—' : _acMoney(t.agentAmt)}${t.note ? `<div style="font-size:10.5px;font-weight:400;color:var(--gray-400);">${_esc(t.note)}</div>` : ''}</td>` : ''}
         </tr>`).join('') || `<tr><td colspan="${perLine ? 6 : 5}" style="${td}text-align:center;color:var(--gray-400);padding:16px;">No carrier transactions on this month's statements.</td></tr>`) +
         `</tbody>` + (txns.length ? `<tfoot><tr style="background:var(--gray-50);">
             <td colspan="4" style="${tf}">${txns.length} transaction${txns.length === 1 ? '' : 's'}</td>
             <td style="${tf}text-align:right;">${_acMoney(row.earned)}</td>
-            ${perLine ? `<td style="${tf}text-align:right;">${_acMoney(row.beforeCharges)}</td>` : ''}
+            ${perLine ? `<td style="${tf}text-align:right;">${_acMoney(_acCents(txns.reduce((s, t) => s + t.agentAmt, 0)))}</td>` : ''}
         </tr></tfoot>` : '') + '</table></div></div>';
 
     host.innerHTML = html;
     host.style.display = 'block';
 }
 
+// One HR rule in words: "New business: $15.00 per policy".
+function _acHrRuleText(r) {
+    const v = Number(r.value);
+    const what = _hrIsPct(r) ? `${v}% of ${r.type === '% of premium' ? 'premium' : 'agency commission'}`
+                             : `${_acMoney(v)} ${_hrIsMonthly(r) ? 'a month' : 'per policy'}`;
+    return `${_hrTx(r) === 'All' ? 'All transactions' : _hrTx(r)}${_hrNamed(r) ? ' · ' + r.line : ''}: ${what}`;
+}
+
+// The HR profile rules, read-only: they are edited in Human Resources.
+function _acHrRulesHtml(admin) {
+    const names = Object.keys(HR_PAY_RULES).filter(n => (HR_PAY_RULES[n].rules || []).length).sort((a, b) => a.localeCompare(b));
+    const edit = admin ? ` <a href="./hr" style="font-weight:600;color:#0f766e;">Edit them in Human Resources →</a>` : '';
+    const intro = `<div style="font-size:11px;font-weight:700;color:var(--gray-500);text-transform:uppercase;letter-spacing:.3px;margin-bottom:8px;">From each agent's HR profile</div>`;
+    if (!_hrPayLoaded) {
+        return intro + `<p style="font-size:12px;color:#b45309;margin:0 0 16px;">The HR commission rules have not loaded yet. Until they do, every agent is paid on the Agency Profile rules below.</p>`;
+    }
+    if (!names.length) {
+        return intro + `<p style="font-size:12px;color:var(--gray-500);margin:0 0 16px;">No HR profile has commission rules yet (Human Resources → employee → Job &amp; Pay → Commission rules), so every agent is paid on the Agency Profile rules below.${edit}</p>`;
+    }
+    return intro + `<div style="overflow-x:auto;"><div style="border:1px solid var(--gray-200);border-radius:10px;overflow:hidden;min-width:520px;">
+            <div style="display:grid;grid-template-columns:minmax(150px,1fr) 110px 2.4fr;gap:9px;padding:9px 12px;background:#f8fafc;font-size:10px;font-weight:700;color:var(--gray-500);text-transform:uppercase;letter-spacing:.3px;">
+                <div>Agent</div><div>Applies from</div><div>Rules</div>
+            </div>
+            ${names.map(n => {
+                const h = HR_PAY_RULES[n];
+                return `<div style="display:grid;grid-template-columns:minmax(150px,1fr) 110px 2.4fr;gap:9px;padding:9px 12px;border-top:1px solid var(--gray-200);font-size:12px;">
+                    <div style="font-weight:600;color:var(--navy);">${_esc(n)}</div>
+                    <div style="color:var(--gray-500);">${_esc(h.from || 'always')}</div>
+                    <div>${h.rules.map(r => `<div>${_esc(_acHrRuleText(r))}${r.note ? ` <span style="color:var(--gray-400);">— ${_esc(r.note)}</span>` : ''}</div>`).join('')}</div>
+                </div>`;
+            }).join('')}
+        </div></div>
+        <p style="font-size:11px;color:var(--gray-400);margin:8px 0 18px;">
+            Each statement line is paid by the rule that fits it best: a named line of business first, then a named transaction.
+            Flat $ for new business, rewrites, underwriting, renewals and requotes is counted the way My Commissions counts it.${edit}
+        </p>`;
+}
+
 // ── Commission Rules — the AMS Agency Profile's, on this screen ──
+// These pay an agent with no commission rules on their HR profile.
 // The same fields over the same roster: an agency default, then one row per
 // agent. An empty box means "follow the agency default" and is stored as no
 // rule at all, exactly as the AMS stores it — not as 0, which would be a
@@ -11144,14 +11360,17 @@ function _acRenderRules(force) {
         `<input type="number" min="0" step="0.1" id="${id}" value="${_esc(value == null ? '' : value)}" placeholder="${_esc(placeholder)}"
             oninput="acRulesChanged()" ${admin ? '' : 'disabled'} style="${input}${extra || ''}">`;
     const ownCount = roster.filter(r => Object.keys(own[r.name] || {}).length).length;
+    const hrCount  = Object.keys(HR_PAY_RULES).filter(n => (HR_PAY_RULES[n].rules || []).length).length;
+    // An agent with HR rules is paid on them; this row only covers the months before.
+    const hrFrom   = n => { const h = HR_PAY_RULES[n]; return h && (h.rules || []).length ? `<span style="color:#0f766e;"> · HR rules apply${h.from ? ' from ' + _esc(h.from) : ''}</span>` : ''; };
 
     const header = `
         <button type="button" onclick="acToggleRules()" aria-expanded="${_acRulesOpen}"
             style="width:100%;display:flex;justify-content:space-between;align-items:center;gap:8px;background:var(--gray-50);border:1px solid var(--gray-200);
                    border-radius:${_acRulesOpen ? '10px 10px 0 0' : '10px'};padding:10px 14px;cursor:pointer;font-family:inherit;text-align:left;">
             <span style="font-size:13.5px;font-weight:700;color:var(--navy);"><i data-lucide="percent" style="width:15px;height:15px;vertical-align:-2px;"></i> Commission Rules
-                <span style="font-weight:400;font-size:11.5px;color:var(--gray-400);">— the same rules as AMS → Agency Profile → Commission Rules</span></span>
-            <span style="font-size:11.5px;color:var(--gray-500);white-space:nowrap;">${dAgent}% standard · ${ownCount} own rule${ownCount === 1 ? '' : 's'} ${_acRulesOpen ? '▲' : '▼'}</span>
+                <span style="font-weight:400;font-size:11.5px;color:var(--gray-400);">— from each agent's HR profile; the Agency Profile rules cover agents with none</span></span>
+            <span style="font-size:11.5px;color:var(--gray-500);white-space:nowrap;">${hrCount} on HR rules · ${dAgent}% default ${_acRulesOpen ? '▲' : '▼'}</span>
         </button>`;
     if (!_acRulesOpen) { host.innerHTML = header; return; }
 
@@ -11161,7 +11380,7 @@ function _acRenderRules(force) {
         return `<div style="display:grid;grid-template-columns:minmax(150px,1.6fr) repeat(3,1fr);gap:9px;align-items:center;padding:9px 12px;border-top:1px solid var(--gray-200);">
             <div style="min-width:0;">
                 <div style="font-size:12.5px;font-weight:600;color:var(--navy);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${_esc(r.name)}</div>
-                <div style="font-size:10.5px;margin-top:2px;color:${has ? '#1d4ed8' : 'var(--gray-400)'};">${has ? 'own rule' : 'uses the agency default'}</div>
+                <div style="font-size:10.5px;margin-top:2px;color:${has ? '#1d4ed8' : 'var(--gray-400)'};">${has ? 'own rule' : 'uses the agency default'}${hrFrom(r.name)}</div>
             </div>
             ${box(`acr_${i}_agencyPct`, rule.agencyPct, _acIsSet(c.agencyPct) ? c.agencyPct : '—', 'padding:6px 8px;font-size:12px;')}
             ${box(`acr_${i}_agentPct`,  rule.agentPct,  dAgent, 'padding:6px 8px;font-size:12px;')}
@@ -11171,6 +11390,9 @@ function _acRenderRules(force) {
 
     host.innerHTML = header + `
         <div style="border:1px solid var(--gray-200);border-top:none;border-radius:0 0 10px 10px;padding:14px;">
+            ${_acHrRulesHtml(admin)}
+            <div style="font-size:11px;font-weight:700;color:var(--gray-500);text-transform:uppercase;letter-spacing:.3px;margin-bottom:4px;">Agency Profile rules — for agents with no HR commission rules</div>
+            <p style="font-size:11px;color:var(--gray-400);margin:0 0 10px;">The same rules as AMS → Agency Profile → Commission Rules.</p>
             <div style="font-size:11px;font-weight:700;color:var(--gray-500);text-transform:uppercase;letter-spacing:.3px;margin-bottom:8px;">Agency default</div>
             <div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-bottom:8px;">
                 <div><label style="${label}" for="acr_def_agencyPct">Agency commission %</label>${box('acr_def_agencyPct', c.agencyPct, '')}</div>
@@ -11178,7 +11400,7 @@ function _acRenderRules(force) {
                 <div><label style="${label}" for="acr_def_agencyFee">Default agency fee ($)</label>${box('acr_def_agencyFee', c.agencyFee, '')}</div>
             </div>
             <p style="font-size:11.5px;color:var(--gray-500);margin:0 0 16px;">
-                Standard rule: every agent is paid <strong>${dAgent}%</strong> of the commission the carrier paid on their policies —
+                Standard rule: an agent with no HR commission rules is paid <strong>${dAgent}%</strong> of the commission the carrier paid on their policies —
                 new business and renewals alike — unless they have their own rule below. Agent commission uses the agent %;
                 the agency % and fee are recorded with the rule and do not change the payout.
             </p>
