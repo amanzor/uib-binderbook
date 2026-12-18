@@ -27,7 +27,7 @@ const _SB_HEADERS = {
 //  the new file. APP_BUILD must be a monotonically increasing integer
 //  (yyyymmdd, plus a trailing digit if you ship twice in a day).
 // ============================================================
-const APP_BUILD = 202612183;
+const APP_BUILD = 202612184;
 
 let _appOutdated = false;
 // Check for a newer published build as soon as any page opens, so a phone
@@ -17007,10 +17007,50 @@ function openAgentProfile() {
         ${row('Date of birth', esc(fmtDate(rec.dob)))}
         ${row('Agent since', esc(rec.createdAt ? String(rec.createdAt).split(',')[0] : ''))}
         ${(!rec.phone && !rec.address && !(rec.licenses || []).length) ? '<p style="font-size:12px;color:var(--gray-500);margin:10px 0 0;">More details appear here once an administrator fills them in under Agent Management.</p>' : ''}`;
+    document.getElementById('agentProfileBody').insertAdjacentHTML('beforeend', '<div id="agentProfileGoals"></div>');
     const m = document.getElementById('agentProfileModal');
     m.classList.add('active');
     if (window.UIBMotion && UIBMotion.animateModalOpen) UIBMotion.animateModalOpen(m);
     refreshIcons();
+    _agentProfileLoadGoals(auth.email || rec.email || '');
+}
+// Long-term goals set for this person in HR (Employee → Long-term goals).
+// The database lets a signed-in employee read their own HR record only, so
+// this asks for just the goals on the record whose work email is theirs.
+async function _agentProfileLoadGoals(email) {
+    const box = document.getElementById('agentProfileGoals');
+    const A = window.UIBAuth;
+    email = String(email || '').trim().toLowerCase();
+    if (!box || !A || !A.SUPABASE_URL || !email) return;
+    const esc = (v) => String(v == null ? '' : v).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+    let goals;
+    try {
+        if (A.ensureFresh) await A.ensureFresh();
+        const r = await fetch(A.SUPABASE_URL + '/rest/v1/hr_store?select=goals:value->goals,email:value->>email&key=like.emp:*&value->>email=ilike.' + encodeURIComponent(email), {
+            headers: { apikey: A.SUPABASE_ANON, Authorization: 'Bearer ' + ((A.token && A.token()) || A.SUPABASE_ANON) } });
+        if (!r.ok) return;
+        goals = [].concat(...(await r.json()).filter(x => String(x.email || '').trim().toLowerCase() === email).map(x => Array.isArray(x.goals) ? x.goals : [])).filter(g => g && String(g.title || '').trim());
+    } catch (e) { return; }
+    if (document.getElementById('agentProfileGoals') !== box) return;   // popup was reopened meanwhile
+    const tone = { 'Achieved': ['#dcfce7', '#166534'], 'In progress': ['#dbeafe', '#1e40af'], 'On hold': ['#fef3c7', '#92400e'] };
+    const when = (d) => { if (!d) return ''; const t = new Date(d + 'T00:00:00'); return isNaN(t) ? d : t.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }); };
+    box.innerHTML = '<div style="font-size:12px;font-weight:800;letter-spacing:.06em;color:var(--navy);margin:16px 0 8px;">🎯 MY GOALS</div>' +
+        (goals.length ? goals.map(g => {
+            const st = g.status || 'Not started', c = tone[st] || ['#f1f5f9', '#475569'];
+            const pct = Math.max(0, Math.min(100, parseFloat(g.progress) || 0));
+            return `<div style="border:1px solid var(--gray-200);border-radius:10px;padding:10px 12px;margin-bottom:8px;">
+                <div style="display:flex;justify-content:space-between;gap:10px;align-items:flex-start;">
+                    <div style="font-size:14px;font-weight:700;color:var(--navy);">${esc(g.title)}</div>
+                    <span style="flex-shrink:0;font-size:11px;font-weight:700;border-radius:999px;padding:3px 9px;background:${c[0]};color:${c[1]};">${esc(st)}</span>
+                </div>
+                <div style="font-size:12px;color:var(--gray-500);margin-top:3px;">${esc([g.category, g.target ? 'Target: ' + when(g.target) : ''].filter(Boolean).join(' · '))}</div>
+                <div style="display:flex;align-items:center;gap:8px;margin-top:8px;">
+                    <div style="flex:1;height:6px;border-radius:999px;background:#e2e8f0;overflow:hidden;"><div style="width:${pct}%;height:100%;background:#2563eb;"></div></div>
+                    <span style="font-size:11px;font-weight:700;color:var(--gray-500);">${pct}%</span>
+                </div>
+                ${g.notes ? `<div style="font-size:12.5px;color:var(--gray-600);margin-top:8px;white-space:pre-wrap;">${esc(g.notes)}</div>` : ''}
+            </div>`;
+        }).join('') : '<p style="font-size:12.5px;color:var(--gray-500);margin:0;">No goals have been set for you yet.</p>');
 }
 function closeAgentProfile() { document.getElementById('agentProfileModal')?.classList.remove('active'); }
 
