@@ -41,6 +41,7 @@
         'admin@universalinsurancebroker.com': 'Alberto Manzor',
         'amanzor89@gmail.com': 'Alberto Manzor',
         'amanda@universalinsurancebroker.com': 'Amanda Montano',
+        'gzamora@universalinsurancebroker.com': 'Guillermo Zamora',
         'doral@universalinsurancebroker.com': 'Jorge Castro',
         'lazaro@universalinsurancebroker.com': 'Lazaro Reigoza',
         'randy@universalinsurancebroker.com': 'Randy Diaz',
