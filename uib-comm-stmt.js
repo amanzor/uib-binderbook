@@ -232,8 +232,11 @@
             s.expenses.forEach(function (e) { out.calc.push([e.label, e.amount]); }); if (s.cashTotal) out.calc.push(['Cash payments owed', -s.cashTotal]);
             out.pay = s.net; out.statement = true; return out;
         }
+        var hr = hrPay && hrPay[agent] && hrPay[agent].byMonth[month];
+        // The Agent Commissions dashboard's figure: HR profile rules, else the Agency Profile rules.
+        if (hr && hr.rule) { out.rule = hr.rule; hr.lines.forEach(function (l) { out.calc.push([l.calc ? l.rule + ': ' + l.calc : l.rule, l.amount]); }); out.pay = hr.total; return out; }
         var flat = null; try { if (_specialRuleApplies(agent, month)) flat = _specialCommissionRows(agent, month); } catch (e) {}
-        var hr = hrPay && hrPay[agent] && hrPay[agent].byMonth[month], pct = hr ? hr.lines.filter(function (l) { return !/Flat \$ per policy|Licensing fee/i.test(l.rule); }) : [];
+        var pct = hr ? hr.lines.filter(function (l) { return !/Flat \$ per policy|Licensing fee/i.test(l.rule); }) : [];
         if (flat) {
             out.rule = 'Flat rates (HR profile)'; out.pay = 0;
             flat.rows.forEach(function (r) { out.calc.push([r.label + (r.monthly ? '' : ': ' + r.count + ' × $' + r.rate), r.amount]); out.pay += r.amount; });
