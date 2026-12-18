@@ -168,7 +168,7 @@
     }
     function expPill(d) { var n = daysUntil(d); if (n == null) return ''; if (n < 0) return '<span class="pill r">expired</span>'; if (n <= 60) return '<span class="pill y">expires in ' + n + ' days</span>'; return '<span class="pill g">valid</span>'; }
 
-    var TABS = [['profile', 'Personal'], ['job', 'Job & Pay'], ['lic', 'Licensing'], ['pto', '🌴 Time Off'], ['onb', '✅ Onboarding'], ['hist', 'History'], ['docs', '📄 Documents']];
+    var TABS = [['profile', 'Personal'], ['job', 'Job & Pay'], ['lic', 'Licensing'], ['goals', '🎯 My Goals'], ['pto', '🌴 Time Off'], ['onb', '✅ Onboarding'], ['hist', 'History'], ['docs', '📄 Documents']];
     function render() {
         var e = emp, name = ((e.preferredName || e.firstName || '') + ' ' + (e.lastName || '')).trim();
         var b = '', editable = tab === 'profile' || tab === 'lic';
@@ -199,6 +199,18 @@
                 '<h4 class="sec">Continuing education</h4><div class="fg">' + fld('ceDue', 'CE deadline', e.ceDue, 'date') + fld('ceHoursReq', 'Hours required', e.ceHoursReq || 24, 'number', null, '', true) + fld('ceHoursDone', 'Hours completed', e.ceHoursDone, 'number') + '</div>' +
                 '<h4 class="sec">Driver\'s license</h4><div class="fg">' + fld('dlNumber', 'DL number', e.dlNumber) + fld('dlState', 'State', e.dlState) + fld('dlExp', 'Expires', e.dlExp, 'date') + '</div>' +
                 '<h4 class="sec">E&amp;O coverage</h4><div class="fg">' + fld('eoCarrier', 'Carrier', e.eoCarrier) + fld('eoPolicy', 'Policy #', e.eoPolicy) + fld('eoExp', 'Expires', e.eoExp, 'date') + '</div>';
+        } else if (tab === 'goals') {
+            var gs = (e.goals || []).filter(function (g) { return g && String(g.title || '').trim(); });
+            var gp = { 'Achieved': 'g', 'In progress': 'b', 'On hold': 'y' };
+            b = '<div class="lock">🔒 Your long-term goals are set by management. Talk to an admin to update progress or add one.</div>' +
+                (gs.length ? gs.map(function (g) {
+                    var pct = Math.max(0, Math.min(100, +g.progress || 0)), st = g.status || 'Not started';
+                    return '<div style="border:1px solid #e2e8f0;border-radius:12px;padding:12px 14px;margin:10px 0;">' +
+                        '<div style="display:flex;justify-content:space-between;gap:10px;align-items:flex-start;"><b style="font-size:15px;">' + esc(g.title) + '</b><span class="pill ' + (gp[st] || 'gr') + '" style="flex-shrink:0;">' + esc(st) + '</span></div>' +
+                        '<div class="note" style="margin-top:3px;">' + esc([g.category, g.target ? 'Target: ' + dfmt(g.target) : ''].filter(Boolean).join(' · ')) + '</div>' +
+                        '<div style="display:flex;align-items:center;gap:8px;margin-top:8px;"><div style="flex:1;height:8px;background:#e2e8f0;border-radius:99px;overflow:hidden;"><i style="display:block;height:100%;background:#1d4ed8;width:' + pct + '%"></i></div><span class="note"><b>' + pct + '%</b></span></div>' +
+                        (g.notes ? '<div style="margin-top:8px;font-size:13px;white-space:pre-wrap;">' + esc(g.notes) + '</div>' : '') + '</div>';
+                }).join('') : '<p class="note">No goals have been set for you yet.</p>');
         } else if (tab === 'onb') {
             var m = e.onboarding || {};
             b = '<div class="lock">🔒 HR ticks these off. If you have handed something in and it isn\'t ticked, upload it in Documents or tell an admin.</div>' +
