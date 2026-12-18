@@ -2083,6 +2083,9 @@ async function saveEntry() {
             old.updatedAt = Date.now();
             entry.rewrittenFromId = old.id;
             entry.rewrittenFromAgent = old.agent || '';
+            // Rewrites stay with the client's original agent; the person who
+            // processed it is kept as reportedBy (counts toward flat processing fees).
+            if (old.agent && old.agent !== entry.agent) { entry.reportedBy = entry.agent; entry.agent = old.agent; }
             entry.renewalOfPolicy = old.policyNumber || '';
             try { vaultEntry(old); } catch (e) {}
         }
@@ -8250,7 +8253,8 @@ function _tsMonthLabelET(ts) {
 function _specialCommissionRows(agent, monthLabel) {
     const rule = SPECIAL_COMMISSION_RULES[agent];
     if (!rule) return null;
-    const agentEntries = allData.filter(d => d.agent === agent && _entryMonth(d) === monthLabel);
+    // Their own entries plus rewrites they processed for another agent's client.
+    const agentEntries = allData.filter(d => (d.agent === agent || d.reportedBy === agent) && _entryMonth(d) === monthLabel);
     const rows = [];
     let total = 0;
 
