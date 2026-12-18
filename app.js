@@ -2060,6 +2060,34 @@ async function saveEntry() {
         return;
     }
 
+    // Same policy # already in the book (any agent) — almost always a duplicate.
+    const _pn = v => String(v || '').replace(/[^0-9a-z]/gi, '').toUpperCase();
+    const samePol = _pn(entry.policyNumber) && allData.find(d => _pn(d.policyNumber) === _pn(entry.policyNumber) && (d.company || '').toLowerCase() === (entry.company || '').toLowerCase() && !/^rewrite|renew a-?b/i.test(entry.policyType || ''));
+    if (samePol && !/renew/i.test(entry.policyType || '') &&
+        !confirm(`⚠️ Policy #${entry.policyNumber} (${entry.company}) is already in the book for ${samePol.customerName} under ${samePol.agent || 'another agent'} (entered ${samePol.entryDate || '—'}).\n\nThis looks like a DUPLICATE. Save it anyway?`)) return;
+
+    // Rewrite / Renew A-B of a client already on file (possibly under another
+    // agent): link it to the old policy and cancel the old one so the client
+    // does not end up with two active policies for the same coverage.
+    if (/^rewrite|renew a-?b/i.test(entry.policyType || '')) {
+        const old = _findPolicyBeingRewritten(entry);
+        if (old && confirm(`${entry.customerName} already has an active ${old.lineOfBusiness || ''} policy:\n\n${old.company || '—'} #${old.policyNumber || '—'} · agent ${old.agent || '—'} · exp ${old.expirationDate || '—'}\n\nIs this ${entry.company} policy replacing it?\nOK = mark the old policy Cancelled (Rewritten with Another Carrier) effective ${entry.effDate || 'today'}.\nCancel = keep both.`)) {
+            const eff = entry.effDate || new Date().toLocaleDateString('en-CA', { timeZone: 'America/New_York' });
+            const today = new Date().toLocaleDateString('en-CA', { timeZone: 'America/New_York' });
+            old.cancellationDate = eff;
+            old.cancelReason     = 'Rewritten with Another Carrier';
+            old.cancelNotes      = `Rewritten to ${entry.company}${entry.policyNumber ? ' #' + entry.policyNumber : ''} by ${entry.agent}`;
+            old.policyStatus     = eff > today ? 'Pending Cancellation' : 'Cancelled';
+            old.memos = [...(Array.isArray(old.memos) ? old.memos : []), { at: new Date().toISOString(), by: currentUser || entry.agent,
+                text: `${eff > today ? 'Cancellation scheduled' : 'Policy cancelled'} effective ${eff} — rewritten to ${entry.company} by ${entry.agent}` }];
+            old.updatedAt = Date.now();
+            entry.rewrittenFromId = old.id;
+            entry.rewrittenFromAgent = old.agent || '';
+            entry.renewalOfPolicy = old.policyNumber || '';
+            try { vaultEntry(old); } catch (e) {}
+        }
+    }
+
     allData.push(entry);
     vaultEntry(entry);   // own cloud backup of this entry, independent of the book sync
     // The wrapped setItem stores locally THEN pushes to the cloud. When this
@@ -12468,6 +12496,17 @@ ${recent.join('\n')}`;
     } catch (e) {
         return `Current user: ${currentUser || 'Unknown'}. (Data context unavailable: ${e.message})`;
     }
+}
+
+// The active policy a rewrite replaces: same client (name in any order),
+// same kind of coverage, not already cancelled. Newest first.
+function _findPolicyBeingRewritten(entry) {
+    const nameKey = n => String(n || '').toLowerCase().replace(/[^a-z ,]/g, '').split(/[\s,]+/).filter(Boolean).sort().join(' ');
+    const kind = l => { l = String(l || '').toLowerCase(); return /auto|vehicle|car/.test(l) ? 'auto' : /home|ho-?\d|dwelling|condo|renter|flood|property/.test(l) ? 'home' : /health/.test(l) ? 'health' : /life/.test(l) ? 'life' : l; };
+    const nk = nameKey(entry.customerName), lk = kind(entry.lineOfBusiness);
+    return (allData || []).filter(d => d !== entry && nameKey(d.customerName) === nk && kind(d.lineOfBusiness) === lk &&
+            !/cancel/i.test(d.policyStatus || '') && (d.company || '').toLowerCase() !== (entry.company || '').toLowerCase())
+        .sort((a, b) => String(b.effDate || b.entryDate || '').localeCompare(String(a.effDate || a.entryDate || '')))[0] || null;
 }
 
 // ── Existing-client validation for policies reported via the AI chat ──
